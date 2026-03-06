@@ -1,0 +1,11 @@
+class_name ItemDef
+extends Resource
+
+@export var id: StringName
+@export var name: String
+@export var standard_price: float = 1.0  # in gold (tons)
+@export var is_illegal: bool = false
+@export var description: String = ""
+
+func _to_string() -> String:
+	return "%s ($%.1f)" % [name, standard_price]

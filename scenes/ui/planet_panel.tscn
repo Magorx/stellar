@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/planet_panel.gd" id="1"]
+
+[node name="PlanetPanel" type="PanelContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("1")

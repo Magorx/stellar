@@ -1,0 +1,52 @@
+class_name Planet
+extends RefCounted
+
+var id: int
+var planet_name: String
+var position: Vector2
+var inventory: Inventory
+var converter_ids: Array[StringName] = []  # references into GameData.converters
+var adjacent_ids: Array[int] = []          # planet ids
+var laws: Dictionary = {}  # item_id -> {price_mod: float, legal_override: Variant(bool/null)}
+
+func _init() -> void:
+	inventory = Inventory.new()
+	inventory.capacity = -1.0  # unlimited for planets
+
+func get_converters() -> Array[ConverterDef]:
+	var result: Array[ConverterDef] = []
+	for cid in converter_ids:
+		if GameData.converters.has(cid):
+			result.append(GameData.converters[cid])
+	return result
+
+func get_generators() -> Array[ConverterDef]:
+	var result: Array[ConverterDef] = []
+	for c in get_converters():
+		if c.is_generator():
+			result.append(c)
+	return result
+
+func get_producers() -> Array[ConverterDef]:
+	var result: Array[ConverterDef] = []
+	for c in get_converters():
+		if not c.is_generator():
+			result.append(c)
+	return result
+
+func is_item_legal(item_id: StringName) -> bool:
+	if laws.has(item_id) and laws[item_id].has("legal_override"):
+		var override = laws[item_id]["legal_override"]
+		if override != null:
+			return override
+	if GameData.items.has(item_id):
+		return not GameData.items[item_id].is_illegal
+	return true
+
+func get_price_law_modifier(item_id: StringName) -> float:
+	if laws.has(item_id) and laws[item_id].has("price_mod"):
+		return laws[item_id]["price_mod"]
+	return 1.0
+
+func _to_string() -> String:
+	return planet_name

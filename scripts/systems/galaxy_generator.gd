@@ -1,0 +1,177 @@
+class_name GalaxyGenerator
+extends RefCounted
+
+const MIN_PLANETS := 8
+const MAX_PLANETS := 14
+const MAP_SIZE := 800.0
+const MIN_DISTANCE := 120.0
+const MAX_ADJACENCY_DISTANCE := 300.0
+const MIN_ADJACENCIES := 2
+
+# Planet name parts for generation
+const PREFIXES := ["Nova", "Kra", "Zel", "Ori", "Ven", "Tar", "Xen", "Sol",
+	"Ash", "Bor", "Cyr", "Dex", "Eri", "Fen", "Gal", "Hel", "Ion", "Jax"]
+const SUFFIXES := ["thos", "prime", "ium", "ara", "onis", "ux", "ion",
+	"heim", "dar", "vex", "nis", "tor", "lis", "rak", "phos", "zar"]
+
+# Planet archetypes: define what converters and starting resources each type gets
+const ARCHETYPES := {
+	"mining": {
+		"converters": [&"mine"],
+		"stock": {&"ore": 15.0, &"gold": 5.0, &"cogs": 3.0}
+	},
+	"farming": {
+		"converters": [&"farm"],
+		"stock": {&"crops": 12.0, &"gold": 5.0, &"cogs": 2.0}
+	},
+	"industrial": {
+		"converters": [&"ore_refinery", &"cog_factory"],
+		"stock": {&"ore": 8.0, &"refined_metal": 4.0, &"gold": 10.0, &"cogs": 5.0}
+	},
+	"high_tech": {
+		"converters": [&"machine_works", &"electronics_lab"],
+		"stock": {&"cogs": 8.0, &"refined_metal": 5.0, &"machinery": 3.0, &"gold": 15.0}
+	},
+	"agri_processing": {
+		"converters": [&"farm", &"food_processor"],
+		"stock": {&"crops": 10.0, &"food": 3.0, &"gold": 8.0}
+	},
+	"black_market": {
+		"converters": [&"clone_vat"],
+		"stock": {&"organs": 6.0, &"clones": 2.0, &"gold": 20.0}
+	},
+}
+
+static func generate(rng: RandomNumberGenerator = null) -> Galaxy:
+	if rng == null:
+		rng = RandomNumberGenerator.new()
+		rng.randomize()
+
+	GameData.load_all()
+
+	var galaxy := Galaxy.new()
+	var count := rng.randi_range(MIN_PLANETS, MAX_PLANETS)
+	var positions := _generate_positions(rng, count)
+	var archetype_keys := ARCHETYPES.keys()
+
+	for i in positions.size():
+		var planet := Planet.new()
+		planet.id = i
+		planet.planet_name = _generate_name(rng)
+		planet.position = positions[i]
+
+		# Assign archetype
+		var arch_key: String = archetype_keys[rng.randi_range(0, archetype_keys.size() - 1)]
+		var arch: Dictionary = ARCHETYPES[arch_key]
+		for cid: StringName in arch["converters"]:
+			planet.converter_ids.append(cid)
+		for item_id: StringName in arch["stock"]:
+			planet.inventory.add(item_id, arch["stock"][item_id])
+
+		galaxy.planets[i] = planet
+
+	_generate_adjacencies(galaxy)
+	_ensure_connected(galaxy)
+	return galaxy
+
+static func _generate_positions(rng: RandomNumberGenerator, count: int) -> Array[Vector2]:
+	var positions: Array[Vector2] = []
+	var attempts := 0
+	while positions.size() < count and attempts < 1000:
+		var candidate := Vector2(
+			rng.randf_range(50, MAP_SIZE - 50),
+			rng.randf_range(50, MAP_SIZE - 50)
+		)
+		var valid := true
+		for existing in positions:
+			if candidate.distance_to(existing) < MIN_DISTANCE:
+				valid = false
+				break
+		if valid:
+			positions.append(candidate)
+		attempts += 1
+	return positions
+
+static func _generate_adjacencies(galaxy: Galaxy) -> void:
+	var planets: Array = galaxy.get_all_planets()
+	# Connect planets within MAX_ADJACENCY_DISTANCE
+	for i in planets.size():
+		for j in range(i + 1, planets.size()):
+			var a: Planet = planets[i]
+			var b: Planet = planets[j]
+			if a.position.distance_to(b.position) <= MAX_ADJACENCY_DISTANCE:
+				if a.id not in b.adjacent_ids:
+					b.adjacent_ids.append(a.id)
+				if b.id not in a.adjacent_ids:
+					a.adjacent_ids.append(b.id)
+
+	# Ensure minimum connectivity: each planet has at least MIN_ADJACENCIES neighbors
+	for planet: Planet in planets:
+		while planet.adjacent_ids.size() < MIN_ADJACENCIES:
+			var closest_id := _find_closest_unconnected(planet, galaxy)
+			if closest_id < 0:
+				break
+			planet.adjacent_ids.append(closest_id)
+			galaxy.get_planet(closest_id).adjacent_ids.append(planet.id)
+
+static func _ensure_connected(galaxy: Galaxy) -> void:
+	var planets: Array = galaxy.get_all_planets()
+	if planets.is_empty():
+		return
+	# BFS to find connected components
+	var visited: Dictionary = {}
+	var components: Array[Array] = []
+	for planet: Planet in planets:
+		if planet.id in visited:
+			continue
+		var component: Array = []
+		var queue: Array = [planet.id]
+		visited[planet.id] = true
+		while not queue.is_empty():
+			var current_id: int = queue.pop_front()
+			component.append(current_id)
+			for adj_id: int in galaxy.get_planet(current_id).adjacent_ids:
+				if adj_id not in visited:
+					visited[adj_id] = true
+					queue.append(adj_id)
+		components.append(component)
+
+	if components.size() <= 1:
+		return
+
+	# Connect each component to the first by finding closest pair
+	var main_component: Array = components[0]
+	for i in range(1, components.size()):
+		var other: Array = components[i]
+		var best_a_id := -1
+		var best_b_id := -1
+		var best_dist := INF
+		for a_id: int in main_component:
+			var a_pos: Vector2 = galaxy.get_planet(a_id).position
+			for b_id: int in other:
+				var d := a_pos.distance_to(galaxy.get_planet(b_id).position)
+				if d < best_dist:
+					best_dist = d
+					best_a_id = a_id
+					best_b_id = b_id
+		if best_a_id >= 0:
+			galaxy.get_planet(best_a_id).adjacent_ids.append(best_b_id)
+			galaxy.get_planet(best_b_id).adjacent_ids.append(best_a_id)
+			main_component.append_array(other)
+
+static func _find_closest_unconnected(planet: Planet, galaxy: Galaxy) -> int:
+	var best_id := -1
+	var best_dist := INF
+	for other: Planet in galaxy.get_all_planets():
+		if other.id == planet.id or other.id in planet.adjacent_ids:
+			continue
+		var d := planet.position.distance_to(other.position)
+		if d < best_dist:
+			best_dist = d
+			best_id = other.id
+	return best_id
+
+static func _generate_name(rng: RandomNumberGenerator) -> String:
+	var prefix: String = PREFIXES[rng.randi_range(0, PREFIXES.size() - 1)]
+	var suffix: String = SUFFIXES[rng.randi_range(0, SUFFIXES.size() - 1)]
+	return prefix + suffix

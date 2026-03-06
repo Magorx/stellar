@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3 uid="uid://cplanetnode1"]
+
+[ext_resource type="Script" path="res://scenes/galaxy_map/planet_node.gd" id="1"]
+
+[node name="PlanetNode" type="Control"]
+custom_minimum_size = Vector2(40, 56)
+script = ExtResource("1")
