@@ -29,6 +29,7 @@ var _tab_bar: HBoxContainer
 var _log_container: VBoxContainer
 var _log_scroll: SnappingScroll
 var _log_vbox: VBoxContainer
+var _log_entries: Array = []  # [{text, turn, color_hex}] for save/load
 
 # GRAPHS tab
 var _graph_container: VBoxContainer
@@ -39,6 +40,8 @@ var _checkboxes: Dictionary = {}  # item_id -> CheckBox
 var _graph_canvas: Control
 var _selected_items: Dictionary = {}  # item_id -> bool
 var _checkboxes_built: bool = false
+var _hover_pos: Vector2 = Vector2(-1, -1)  # local to graph canvas, -1 = not hovering
+var _graph_scroll: ScrollContainer
 
 # Context from game manager
 var _planet: Planet
@@ -58,9 +61,12 @@ func _ready() -> void:
 
 	custom_minimum_size = Vector2(270, 0)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	clip_contents = true
 
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 4)
+	outer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.clip_contents = true
 	add_child(outer)
 
 	var header := Label.new()
@@ -92,11 +98,17 @@ func _ready() -> void:
 	_log_vbox.add_theme_constant_override("separation", 0)
 	_log_scroll.add_child(_log_vbox)
 
-	# GRAPHS tab content
+	# GRAPHS tab content — wrap in a scroll so checkboxes + canvas don't inflate panel height
+	_graph_scroll = ScrollContainer.new()
+	_graph_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_graph_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_graph_scroll.visible = false
+	outer.add_child(_graph_scroll)
+
 	_graph_container = VBoxContainer.new()
+	_graph_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_graph_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_graph_container.visible = false
-	outer.add_child(_graph_container)
+	_graph_scroll.add_child(_graph_container)
 
 	_build_graph_controls()
 
@@ -119,6 +131,7 @@ func _build_graph_controls() -> void:
 	_scope_button.add_theme_font_size_override("font_size", 10)
 	_scope_button.pressed.connect(_toggle_scope)
 	_style_small_button(_scope_button)
+	_suppress_focus(_scope_button)
 	scope_row.add_child(_scope_button)
 
 	# Resource checkboxes (built lazily after GameData is loaded)
@@ -134,7 +147,22 @@ func _build_graph_controls() -> void:
 	_graph_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_graph_canvas.custom_minimum_size = Vector2(0, 120)
 	_graph_canvas.draw.connect(_draw_graph)
+	_graph_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
+	_graph_canvas.mouse_entered.connect(func() -> void:
+		_hover_pos = _graph_canvas.get_local_mouse_position()
+		_graph_canvas.queue_redraw()
+	)
+	_graph_canvas.mouse_exited.connect(func() -> void:
+		_hover_pos = Vector2(-1, -1)
+		_graph_canvas.queue_redraw()
+	)
+	_graph_canvas.gui_input.connect(_on_graph_input)
 	_graph_container.add_child(_graph_canvas)
+
+func _on_graph_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_hover_pos = event.position
+		_graph_canvas.queue_redraw()
 
 func _toggle_scope() -> void:
 	_is_global = not _is_global
@@ -163,6 +191,7 @@ func _ensure_checkboxes() -> void:
 			_selected_items[iid] = on
 			_graph_canvas.queue_redraw()
 		)
+		_suppress_focus(cb)
 		_check_grid.add_child(cb)
 		_checkboxes[item_id] = cb
 		_selected_items[item_id] = false
@@ -180,12 +209,13 @@ func _refresh_tab_bar() -> void:
 		var idx := i
 		btn.pressed.connect(func() -> void: _select_tab(idx))
 		_style_tab_button(btn, i == _current_tab)
+		_suppress_focus(btn)
 		_tab_bar.add_child(btn)
 
 func _select_tab(idx: int) -> void:
 	_current_tab = idx
 	_log_container.visible = idx == 0
-	_graph_container.visible = idx == 1
+	_graph_scroll.visible = idx == 1
 	_refresh_tab_bar()
 	if idx == 1:
 		_graph_canvas.queue_redraw()
@@ -206,6 +236,10 @@ func _style_tab_button(btn: Button, active: bool) -> void:
 	var hover := style.duplicate()
 	hover.bg_color = Color(0.1, 0.3, 0.22, 0.9)
 	btn.add_theme_stylebox_override("hover", hover)
+
+func _suppress_focus(ctrl: Control) -> void:
+	var empty := StyleBoxEmpty.new()
+	ctrl.add_theme_stylebox_override("focus", empty)
 
 func _style_small_button(btn: Button) -> void:
 	var style := StyleBoxFlat.new()
@@ -362,6 +396,59 @@ func _draw_graph() -> void:
 		if points.size() >= 2:
 			canvas.draw_polyline(points, color, 1.5, true)
 
+	# Hover tooltip
+	if _hover_pos.x >= margin_left and _hover_pos.x <= margin_left + plot_w and _hover_pos.y >= 0:
+		# Determine which turn index we're over
+		var hover_frac := clampf((_hover_pos.x - margin_left) / plot_w, 0.0, 1.0)
+		var idx := roundi(hover_frac * float(turns.size() - 1))
+		idx = clampi(idx, 0, turns.size() - 1)
+		var hover_turn: int = turns[idx]
+
+		# Vertical cursor line
+		var cursor_x := margin_left + (float(idx) / float(turns.size() - 1)) * plot_w
+		canvas.draw_line(Vector2(cursor_x, margin_top), Vector2(cursor_x, margin_top + plot_h), Color(0.4, 0.8, 0.7, 0.3))
+
+		# Build tooltip lines
+		var lines: Array[String] = ["T%d" % hover_turn]
+		for item_id2: StringName in series:
+			var vals: Array[float] = series[item_id2]
+			var v: float = vals[idx]
+			var item_name: String = str(item_id2)
+			if GameData.items.has(item_id2):
+				item_name = GameData.items[item_id2].name
+			if item_id2 == &"gold":
+				lines.append("%s: %.1f$" % [item_name, v])
+			else:
+				lines.append("%s: %.1ft" % [item_name, v])
+
+		# Measure tooltip size
+		var line_h := 13.0
+		var pad := 6.0
+		var tt_w := 0.0
+		for line: String in lines:
+			var lw := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+			if lw > tt_w:
+				tt_w = lw
+		tt_w += pad * 2
+		var tt_h := lines.size() * line_h + pad * 2
+
+		# Position tooltip near cursor, keep inside canvas
+		var tt_x := cursor_x + 8
+		if tt_x + tt_w > rect.size.x:
+			tt_x = cursor_x - tt_w - 8
+		var tt_y := _hover_pos.y - tt_h * 0.5
+		tt_y = clampf(tt_y, 0, rect.size.y - tt_h)
+
+		# Draw background
+		var tt_rect := Rect2(tt_x, tt_y, tt_w, tt_h)
+		canvas.draw_rect(tt_rect, Color(0.02, 0.06, 0.05, 0.92))
+		canvas.draw_rect(tt_rect, Color(0.1, 0.5, 0.4, 0.5), false)
+
+		# Draw text
+		for li in lines.size():
+			var line_color: Color = HEADER_COLOR if li == 0 else INFO_COLOR
+			canvas.draw_string(font, Vector2(tt_x + pad, tt_y + pad + (li + 1) * line_h - 2), lines[li], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, line_color)
+
 func _nice_ceil(val: float) -> float:
 	if val <= 0:
 		return 1.0
@@ -383,6 +470,10 @@ func clear_log() -> void:
 		child.queue_free()
 
 func add_notification(text: String, turn: int = -1, color: Color = INFO_COLOR) -> void:
+	_log_entries.append({"text": text, "turn": turn, "color_hex": color.to_html(false)})
+	_add_log_label(text, turn, color)
+
+func _add_log_label(text: String, turn: int, color: Color) -> void:
 	var lbl := RichTextLabel.new()
 	lbl.bbcode_enabled = true
 	lbl.fit_content = true
@@ -408,3 +499,16 @@ func add_surge(text: String, turn: int) -> void:
 
 func add_drop(text: String, turn: int) -> void:
 	add_notification(text, turn, DROP_COLOR)
+
+func export_log() -> Array:
+	return _log_entries.duplicate(true)
+
+func import_log(entries: Array) -> void:
+	clear_log()
+	_log_entries.clear()
+	for e: Dictionary in entries:
+		var text: String = e.get("text", "")
+		var turn: int = int(e.get("turn", -1))
+		var color := Color.from_string(e.get("color_hex", ""), INFO_COLOR)
+		_log_entries.append({"text": text, "turn": turn, "color_hex": e.get("color_hex", INFO_COLOR.to_html(false))})
+		_add_log_label(text, turn, color)

@@ -6,15 +6,16 @@ const SAVE_PATH := "user://stellar_save.json"
 static func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
 
-static func save_game(galaxy: Galaxy, player: Player) -> void:
+static func save_game(galaxy: Galaxy, player: Player, event_log: Array = []) -> void:
 	var data := {
-		"version": 4,
+		"version": 5,
 		"turn": galaxy.current_turn,
 		"planets": _serialize_planets(galaxy),
 		"player": _serialize_player(player),
 		"trade_routes": _serialize_trade_routes(galaxy),
 		"next_route_id": galaxy.next_route_id,
 		"debug_log": _serialize_debug_log(),
+		"event_log": event_log,
 	}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file:
@@ -38,7 +39,10 @@ static func load_game() -> Dictionary:
 	var player := _deserialize_player(data["player"])
 	if data.has("debug_log"):
 		_deserialize_debug_log(data["debug_log"])
-	return {"galaxy": galaxy, "player": player}
+	var result := {"galaxy": galaxy, "player": player}
+	if data.has("event_log"):
+		result["event_log"] = data["event_log"]
+	return result
 
 static func delete_save() -> void:
 	if has_save():

@@ -64,6 +64,7 @@ func _ready() -> void:
 	_amount_slider.step = 0.1
 	_amount_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_amount_slider.value_changed.connect(_on_amount_changed)
+	_amount_slider.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	slider_row.add_child(_amount_slider)
 
 	_amount_label = Label.new()
@@ -148,5 +149,6 @@ func _make_button(parent: Node, text: String, color: Color) -> Button:
 	btn.add_theme_stylebox_override("hover", h)
 	btn.add_theme_color_override("font_color", Color(color, 1.0).lightened(0.3))
 	btn.add_theme_font_size_override("font_size", 12)
+	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	parent.add_child(btn)
 	return btn

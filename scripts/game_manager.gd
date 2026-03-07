@@ -53,7 +53,7 @@ func _return_to_menu() -> void:
 		return
 	# Save current game before going to menu
 	if galaxy and player:
-		SaveManager.save_game(galaxy, player)
+		SaveManager.save_game(galaxy, player, notification_log.export_log() if notification_log else [])
 	_set_game_ui_visible(false)
 	start_screen.set_continue_visible(SaveManager.has_save())
 	start_screen.visible = true
@@ -73,6 +73,8 @@ func _on_continue() -> void:
 	galaxy = data["galaxy"]
 	player = data["player"]
 	_setup_ui()
+	if notification_log and data.has("event_log"):
+		notification_log.import_log(data["event_log"])
 	if start_screen:
 		start_screen.visible = false
 	_set_game_ui_visible(true)
@@ -85,16 +87,21 @@ func start_new_game(pre_sim_turns: int = 0) -> void:
 	player.inventory.add(&"gold", 15.0)
 
 	# Run silent pre-simulation turns before placing the player
+	var presim_events: Array = []
 	for i in pre_sim_turns:
-		TurnManager.execute_turn(galaxy)
+		var turn := TurnManager.execute_turn(galaxy)
 		for planet: Planet in galaxy.get_all_planets():
 			DebugLog.record_inventory(planet.id, planet.inventory._items)
+		for msg: String in galaxy.last_event_messages:
+			presim_events.append({"text": msg, "turn": turn})
 
 	var first_planet: Planet = galaxy.get_all_planets()[0]
 	player.current_planet_id = first_planet.id
 
 	if notification_log:
 		notification_log.clear_log()
+		for evt: Dictionary in presim_events:
+			notification_log.add_notification(evt["text"], evt["turn"])
 	_setup_ui()
 	_refresh_ui()
 	_print_state("=== GAME START (after %d pre-sim turns) ===" % pre_sim_turns)
@@ -140,7 +147,7 @@ func advance_turn() -> void:
 	_refresh_ui()
 	_print_state("Turn %d" % turn)
 
-	SaveManager.save_game(galaxy, player)
+	SaveManager.save_game(galaxy, player, notification_log.export_log() if notification_log else [])
 
 func buy_item(item_id: StringName, amount: float) -> bool:
 	var result: Array = ActionHandler.buy(player, galaxy, item_id, amount)

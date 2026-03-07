@@ -70,11 +70,20 @@ func _ready() -> void:
 	_turn_nav.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_child(_turn_nav)
 
+	var btn_prev_10 := Button.new()
+	btn_prev_10.text = "<<"
+	btn_prev_10.add_theme_font_size_override("font_size", 12)
+	btn_prev_10.pressed.connect(_nav_prev_10)
+	_style_nav_button(btn_prev_10)
+	btn_prev_10.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_turn_nav.add_child(btn_prev_10)
+
 	var btn_prev := Button.new()
 	btn_prev.text = "<"
 	btn_prev.add_theme_font_size_override("font_size", 12)
 	btn_prev.pressed.connect(_nav_prev)
 	_style_nav_button(btn_prev)
+	btn_prev.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_turn_nav.add_child(btn_prev)
 
 	_turn_label = Label.new()
@@ -89,7 +98,16 @@ func _ready() -> void:
 	btn_next.add_theme_font_size_override("font_size", 12)
 	btn_next.pressed.connect(_nav_next)
 	_style_nav_button(btn_next)
+	btn_next.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_turn_nav.add_child(btn_next)
+
+	var btn_next_10 := Button.new()
+	btn_next_10.text = ">>"
+	btn_next_10.add_theme_font_size_override("font_size", 12)
+	btn_next_10.pressed.connect(_nav_next_10)
+	_style_nav_button(btn_next_10)
+	btn_next_10.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_turn_nav.add_child(btn_next_10)
 
 	# Register built-in tabs
 	register_tab("STATUS", _build_status_tab)
@@ -137,6 +155,42 @@ func _update_turn_label() -> void:
 		_turn_label.text = "Turn %d" % t
 		_turn_label.add_theme_color_override("font_color", DIM_COLOR)
 
+func _nav_prev_10() -> void:
+	var turns := DebugLog.get_turn_list()
+	if turns.is_empty():
+		return
+	var current := _get_viewed_turn()
+	var target := current - 10
+	# Find closest turn <= target
+	for i in range(turns.size() - 1, -1, -1):
+		if turns[i] <= target:
+			_viewed_turn = turns[i]
+			_rebuild_content()
+			return
+	# If nothing found, go to earliest
+	if turns[0] < current:
+		_viewed_turn = turns[0]
+		_rebuild_content()
+
+func _nav_next_10() -> void:
+	var turns := DebugLog.get_turn_list()
+	if turns.is_empty():
+		return
+	var current := _get_viewed_turn()
+	var target := current + 10
+	if target >= DebugLog.current_turn:
+		_viewed_turn = -1
+		_rebuild_content()
+		return
+	# Find closest turn >= target
+	for i in turns.size():
+		if turns[i] >= target:
+			_viewed_turn = turns[i]
+			_rebuild_content()
+			return
+	_viewed_turn = -1
+	_rebuild_content()
+
 func _nav_prev() -> void:
 	var turns := DebugLog.get_turn_list()
 	if turns.is_empty():
@@ -177,6 +231,7 @@ func _refresh_tab_bar() -> void:
 		var idx := i
 		btn.pressed.connect(func() -> void: _select_tab(idx))
 		_style_tab_button(btn, i == _current_tab)
+		btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		_tab_bar.add_child(btn)
 
 func _select_tab(idx: int) -> void:
