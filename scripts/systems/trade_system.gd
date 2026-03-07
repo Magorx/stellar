@@ -4,51 +4,116 @@ extends RefCounted
 # Max tons transferred per item per route per turn
 const TRADE_BANDWIDTH := 3.0
 
-## Run auto-trade for the entire galaxy.
-## For each route, items flow from surplus to deficit based on price differential.
+## Run gold-based auto-trade for the entire galaxy.
+## Planets buy resources they need using gold from their inventory.
+## Priority 1: converter inputs. Priority 2: general shortages.
 static func run_trade(galaxy: Galaxy) -> void:
-	var processed_pairs := {}  # avoid double-processing A->B and B->A
+	var planets: Array = galaxy.get_all_planets()
+	# Shuffle to avoid ordering bias
+	planets.shuffle()
 
-	for planet: Planet in galaxy.get_all_planets():
-		for adj_id in planet.adjacent_ids:
-			var pair_key := _pair_key(planet.id, adj_id)
-			if processed_pairs.has(pair_key):
-				continue
-			processed_pairs[pair_key] = true
+	# Priority 1: buy converter inputs
+	for planet: Planet in planets:
+		_buy_converter_inputs(planet, galaxy)
 
-			var neighbor: Planet = galaxy.get_planet(adj_id)
-			if not neighbor:
-				continue
-			_trade_between(planet, neighbor)
+	# Reshuffle for fairness in round 2
+	planets.shuffle()
 
-static func _trade_between(a: Planet, b: Planet) -> void:
-	# Collect all item ids present on either planet
-	var all_items := {}
-	for id in a.inventory.get_all_items():
-		all_items[id] = true
-	for id in b.inventory.get_all_items():
-		all_items[id] = true
+	# Priority 2: buy general shortages (high local price = low stock = want it)
+	for planet: Planet in planets:
+		_buy_general_shortages(planet, galaxy)
 
-	for item_id: StringName in all_items:
+## Buy items needed by this planet's producer converters.
+static func _buy_converter_inputs(planet: Planet, galaxy: Galaxy) -> void:
+	var needed := _get_converter_needs(planet)
+	for item_id: StringName in needed:
+		var want_amount: float = needed[item_id]
+		if want_amount <= 0.1:
+			continue
+		_try_buy_from_neighbors(planet, item_id, want_amount, galaxy)
+
+## Buy items the planet is generally short on (high local market price).
+static func _buy_general_shortages(planet: Planet, galaxy: Galaxy) -> void:
+	# Check all known items for high local prices (= shortage)
+	for item_id: StringName in GameData.items:
 		if item_id == &"gold":
-			continue  # gold doesn't auto-trade
-		var stock_a := a.inventory.get_amount(item_id)
-		var stock_b := b.inventory.get_amount(item_id)
-		var diff := stock_a - stock_b
-		if absf(diff) < 0.2:
+			continue
+		var item_def: ItemDef = GameData.items[item_id]
+		var local_price := PriceCalculator.get_market_price(planet, item_id)
+		# Only buy if local price is above standard (meaning stock is low)
+		if local_price <= item_def.standard_price:
+			continue
+		# Want up to TRADE_BANDWIDTH worth
+		var want: float = snapped(TRADE_BANDWIDTH * (local_price / item_def.standard_price - 1.0), 0.1)
+		want = minf(want, TRADE_BANDWIDTH)
+		if want < 0.1:
+			continue
+		_try_buy_from_neighbors(planet, item_id, want, galaxy)
+
+## Calculate how much of each input a planet's converters need.
+## Returns {item_id: amount_needed} for items that are low.
+static func _get_converter_needs(planet: Planet) -> Dictionary:
+	var needs := {}  # StringName -> float
+	for converter: ConverterDef in planet.get_producers():
+		for input_id: StringName in converter.inputs:
+			var required: float = converter.inputs[input_id]
+			var have: float = planet.inventory.get_amount(input_id)
+			# Want enough to run the converter at least twice
+			var target: float = required * 2.0
+			if have < target:
+				var deficit: float = snapped(target - have, 0.1)
+				if needs.has(input_id):
+					needs[input_id] = maxf(needs[input_id], deficit)
+				else:
+					needs[input_id] = deficit
+	return needs
+
+## Try to buy an item from adjacent planets that have surplus.
+static func _try_buy_from_neighbors(buyer: Planet, item_id: StringName, want_amount: float, galaxy: Galaxy) -> void:
+	var remaining: float = minf(want_amount, TRADE_BANDWIDTH)
+
+	for adj_id: int in buyer.adjacent_ids:
+		if remaining < 0.1:
+			break
+		var seller: Planet = galaxy.get_planet(adj_id)
+		if not seller:
 			continue
 
-		# Transfer from surplus to deficit
-		var amount: float = snapped(minf(absf(diff) * 0.3, TRADE_BANDWIDTH), 0.1)
-		if amount < 0.1:
+		# Seller willing to sell? Only if their local price is at or below standard (surplus)
+		var item_def: ItemDef = GameData.items[item_id]
+		var seller_price := PriceCalculator.get_market_price(seller, item_id)
+		if seller_price > item_def.standard_price:
+			continue  # seller also short on this item
+
+		# How much surplus can seller spare?
+		# The cheaper the item locally, the more they'll sell
+		var seller_stock := seller.inventory.get_amount(item_id)
+		var price_ratio: float = seller_price / maxf(item_def.standard_price, 0.1)
+		# At ratio 0.3 (min price), sell up to 70% of stock. At ratio 1.0, sell nothing extra.
+		var sell_fraction: float = clampf(1.0 - price_ratio, 0.0, 0.7)
+		var available: float = snapped(seller_stock * sell_fraction, 0.1)
+		available = minf(available, TRADE_BANDWIDTH)
+		if available < 0.1:
 			continue
 
-		if diff > 0:
-			# A has more, send to B
-			a.inventory.transfer_to(b.inventory, item_id, amount)
-		else:
-			# B has more, send to A
-			b.inventory.transfer_to(a.inventory, item_id, amount)
+		var amount: float = snapped(minf(remaining, available), 0.1)
 
-static func _pair_key(a_id: int, b_id: int) -> int:
-	return mini(a_id, b_id) * 10000 + maxi(a_id, b_id)
+		# Buyer must pay gold at seller's market price
+		var total_cost: float = snapped(amount * seller_price, 0.1)
+		var buyer_gold := buyer.inventory.get_amount(&"gold")
+		if buyer_gold < total_cost:
+			# Buy what we can afford
+			if buyer_gold < 0.1:
+				continue
+			amount = snapped(buyer_gold / seller_price, 0.1)
+			if amount < 0.1:
+				continue
+			total_cost = snapped(amount * seller_price, 0.1)
+
+		# Execute trade: gold flows buyer -> seller, item flows seller -> buyer
+		buyer.inventory.remove(&"gold", total_cost)
+		seller.inventory.add(&"gold", total_cost)
+		seller.inventory.remove(item_id, amount)
+		buyer.inventory.add(item_id, amount)
+
+		remaining -= amount

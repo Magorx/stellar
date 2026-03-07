@@ -10,19 +10,12 @@ const DIM_COLOR := Color(0.4, 0.6, 0.55, 0.6)
 const PROFIT_COLOR := Color(0.3, 1.0, 0.4)
 const LOSS_COLOR := Color(1.0, 0.3, 0.3)
 const ROW_HEIGHT := 28
-const VISIBLE_ROWS := 6
 
 var _title_label: Label
 var _items_container: VBoxContainer
-var _items_scroll: ScrollContainer
 var _converters_container: VBoxContainer
 var _player: Player
 var _galaxy: Galaxy
-var _snap_tween: Tween
-var _scroll_held := false
-var _snap_pending := false
-var _last_gesture_time := 0.0
-const GESTURE_IDLE_THRESHOLD := 0.4
 
 func _ready() -> void:
 	var style := StyleBoxFlat.new()
@@ -57,17 +50,13 @@ func _ready() -> void:
 	_add_cell(header, "BUY", DIM_COLOR, 45, 11)
 	_add_cell(header, "SELL", DIM_COLOR, 45, 11)
 
-	_items_scroll = ScrollContainer.new()
-	_items_scroll.custom_minimum_size.y = ROW_HEIGHT * VISIBLE_ROWS
-	_items_scroll.size_flags_vertical = Control.SIZE_FILL
-	_items_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_items_scroll.get_v_scroll_bar().value_changed.connect(_on_scroll_changed)
-	vbox.add_child(_items_scroll)
+	var items_scroll := SnappingScroll.new(ROW_HEIGHT, 6)
+	vbox.add_child(items_scroll)
 
 	_items_container = VBoxContainer.new()
 	_items_container.add_theme_constant_override("separation", 0)
 	_items_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_items_scroll.add_child(_items_container)
+	items_scroll.add_child(_items_container)
 
 	var sep2 := HSeparator.new()
 	sep2.add_theme_stylebox_override("separator", StyleBoxLine.new())
@@ -79,9 +68,13 @@ func _ready() -> void:
 	conv_header.add_theme_font_size_override("font_size", 11)
 	vbox.add_child(conv_header)
 
+	var conv_scroll := SnappingScroll.new(ROW_HEIGHT, 3)
+	vbox.add_child(conv_scroll)
+
 	_converters_container = VBoxContainer.new()
-	_converters_container.add_theme_constant_override("separation", 2)
-	vbox.add_child(_converters_container)
+	_converters_container.add_theme_constant_override("separation", 0)
+	_converters_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	conv_scroll.add_child(_converters_container)
 
 func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 	_player = player
@@ -92,17 +85,27 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 	for child in _items_container.get_children():
 		child.queue_free()
 
-	# Show all items that exist on the planet
-	var items := planet.inventory.get_all_items()
-	var sorted_ids: Array = items.keys()
+	# Show items that the planet has in stock OR the player is carrying
+	var visible_ids: Dictionary = {}
+	for id: StringName in planet.inventory.get_all_items():
+		if id != &"gold":
+			visible_ids[id] = true
+	for id: StringName in player.inventory.get_all_items():
+		if id != &"gold":
+			visible_ids[id] = true
+	var sorted_ids: Array = visible_ids.keys()
 	sorted_ids.sort()
 
 	for item_id: StringName in sorted_ids:
-		var amount: float = items[item_id]
+		var item_def: ItemDef = GameData.items.get(item_id)
+		if not item_def:
+			continue
+		if not planet.is_item_legal(item_id):
+			continue
+		var amount: float = planet.inventory.get_amount(item_id)
 		var buy_price := PriceCalculator.get_buy_price(planet, item_id, player.salesman)
 		var sell_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman)
-		var item_def: ItemDef = GameData.items.get(item_id)
-		var display_name: String = item_def.name if item_def else str(item_id)
+		var display_name: String = item_def.name
 
 		var row := _make_row(_items_container, true)
 
@@ -132,16 +135,23 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 		none_lbl.text = "  None"
 		none_lbl.add_theme_color_override("font_color", DIM_COLOR)
 		none_lbl.add_theme_font_size_override("font_size", 11)
+		none_lbl.custom_minimum_size.y = ROW_HEIGHT
 		_converters_container.add_child(none_lbl)
 	else:
 		for c: ConverterDef in convs:
+			var wrapper := Control.new()
+			wrapper.custom_minimum_size.y = ROW_HEIGHT
+			wrapper.clip_contents = true
+			wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_converters_container.add_child(wrapper)
 			var lbl := Label.new()
 			lbl.text = "  %s %s" % ["\u2699", c.name]
 			lbl.add_theme_color_override("font_color", HEADER_COLOR)
 			lbl.add_theme_font_size_override("font_size", 12)
 			lbl.tooltip_text = _build_recipe_tooltip(c)
 			lbl.mouse_filter = Control.MOUSE_FILTER_STOP
-			_converters_container.add_child(lbl)
+			wrapper.add_child(lbl)
+			lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func _build_recipe_tooltip(c: ConverterDef) -> String:
 	var parts: PackedStringArray = []
@@ -162,46 +172,6 @@ func _build_recipe_tooltip(c: ConverterDef) -> String:
 		outputs_str.append("  %.1ft %s" % [c.outputs[item_id], name])
 	parts.append("\n".join(outputs_str))
 	return "\n".join(parts)
-
-func _input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			_scroll_held = true
-			if _snap_tween and _snap_tween.is_running():
-				_snap_tween.kill()
-		else:
-			_scroll_held = false
-			if _snap_pending:
-				_snap_pending = false
-				_schedule_snap()
-	elif event is InputEventPanGesture:
-		_last_gesture_time = Time.get_ticks_msec() / 1000.0
-
-func _is_gesture_active() -> bool:
-	return (Time.get_ticks_msec() / 1000.0 - _last_gesture_time) < GESTURE_IDLE_THRESHOLD
-
-func _on_scroll_changed(_value: float) -> void:
-	if _snap_tween and _snap_tween.is_running():
-		return
-	_schedule_snap()
-
-func _schedule_snap() -> void:
-	if _snap_tween and _snap_tween.is_running():
-		_snap_tween.kill()
-	_snap_tween = create_tween()
-	_snap_tween.tween_callback(_snap_scroll).set_delay(0.25)
-
-func _snap_scroll() -> void:
-	if _scroll_held or _is_gesture_active():
-		_snap_pending = true
-		_schedule_snap()
-		return
-	var current := _items_scroll.scroll_vertical
-	var snapped_val := roundi(float(current) / ROW_HEIGHT) * ROW_HEIGHT
-	if snapped_val == current:
-		return
-	_snap_tween = create_tween()
-	_snap_tween.tween_property(_items_scroll, "scroll_vertical", snapped_val, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _make_row(parent: Node, fixed_height: bool = false) -> HBoxContainer:
 	var row := HBoxContainer.new()
