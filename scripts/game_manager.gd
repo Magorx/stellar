@@ -18,7 +18,7 @@ var _moving := false
 @onready var turn_overlay: TurnOverlay = get_node_or_null(^"%TurnOverlay")
 @onready var notification_log: NotificationLog = get_node_or_null(^"%NotificationLog")
 @onready var start_screen: StartScreen = get_node_or_null(^"%StartScreen")
-@onready var upgrade_panel: UpgradePanel = get_node_or_null(^"%UpgradePanel")
+@onready var debug_panel: DebugPanel = get_node_or_null(^"%DebugPanel")
 
 func _ready() -> void:
 	GameData.load_all()
@@ -37,7 +37,7 @@ func _set_game_ui_visible(vis: bool) -> void:
 	if planet_panel: planet_panel.visible = vis
 	if player_panel: player_panel.visible = vis
 	if galaxy_map: galaxy_map.visible = vis
-	if upgrade_panel: upgrade_panel.visible = vis
+	if debug_panel: debug_panel.visible = vis
 	if notification_log: notification_log.visible = vis
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -109,11 +109,7 @@ func _setup_ui() -> void:
 			planet_panel.item_sell_requested.connect(_on_sell_requested)
 	if trade_dialog and not trade_dialog.trade_confirmed.is_connected(_on_trade_confirmed):
 		trade_dialog.trade_confirmed.connect(_on_trade_confirmed)
-	if upgrade_panel:
-		if not upgrade_panel.upgrade_ship_requested.is_connected(_on_upgrade_ship):
-			upgrade_panel.upgrade_ship_requested.connect(_on_upgrade_ship)
-		if not upgrade_panel.upgrade_salesman_requested.is_connected(_on_upgrade_salesman):
-			upgrade_panel.upgrade_salesman_requested.connect(_on_upgrade_salesman)
+	# Debug panel is read-only, no signal wiring needed
 
 ## Advance one full turn: Extraction → Production → Trade, then player acts.
 func advance_turn() -> void:
@@ -257,8 +253,8 @@ func _refresh_ui() -> void:
 		planet_panel.update_panel(get_current_planet(), player, galaxy)
 	if player_panel:
 		player_panel.update_panel(player)
-	if upgrade_panel:
-		upgrade_panel.update_panel(player)
+	if debug_panel:
+		debug_panel.update_panel(get_current_planet(), galaxy)
 
 func _snapshot_prices() -> Dictionary:
 	var snapshot := {}

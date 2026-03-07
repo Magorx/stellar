@@ -8,6 +8,29 @@ const MIN_DISTANCE := 120.0
 const MAX_ADJACENCY_DISTANCE := 300.0
 const MIN_ADJACENCIES := 2
 
+# Population settings per archetype: {pop, max_pop}
+const ARCHETYPE_POPULATION := {
+	"mining": {"pop": 8.0, "max_pop": 12.0},
+	"farming": {"pop": 12.0, "max_pop": 18.0},
+	"industrial": {"pop": 10.0, "max_pop": 15.0},
+	"high_tech": {"pop": 15.0, "max_pop": 22.0},
+	"agri_processing": {"pop": 10.0, "max_pop": 15.0},
+	"black_market": {"pop": 6.0, "max_pop": 10.0},
+	"metropolis": {"pop": 18.0, "max_pop": 28.0},
+}
+
+# Cultural wish pools per archetype.
+# Each entry: [wish_id, amount_per_pop, weight]
+const CULTURAL_WISH_POOLS := {
+	"mining": [[&"tech", 0.04, 3], [&"comfort", 0.03, 2]],
+	"farming": [[&"comfort", 0.03, 3], [&"tech", 0.04, 1]],
+	"industrial": [[&"tech", 0.04, 3], [&"comfort", 0.03, 2]],
+	"high_tech": [[&"tech", 0.05, 3], [&"luxury", 0.04, 2]],
+	"agri_processing": [[&"comfort", 0.03, 3], [&"tech", 0.04, 1]],
+	"black_market": [[&"biotech", 0.03, 3], [&"luxury", 0.04, 2]],
+	"metropolis": [[&"luxury", 0.04, 3], [&"tech", 0.05, 2], [&"comfort", 0.03, 1]],
+}
+
 # Planet name parts for generation
 const PREFIXES := ["Nova", "Kra", "Zel", "Ori", "Ven", "Tar", "Xen", "Sol",
 	"Ash", "Bor", "Cyr", "Dex", "Eri", "Fen", "Gal", "Hel", "Ion", "Jax"]
@@ -71,6 +94,9 @@ static func generate(rng: RandomNumberGenerator = null) -> Galaxy:
 			planet.converter_ids.append(cid)
 		for item_id: StringName in arch["stock"]:
 			planet.inventory.add(item_id, arch["stock"][item_id])
+
+		# Population & civ wishes
+		_generate_civ_wishes(planet, arch_key, rng)
 
 		# Per-planet price personality: each item gets a persistent offset
 		for item_id: StringName in GameData.items:
@@ -178,6 +204,33 @@ static func _find_closest_unconnected(planet: Planet, galaxy: Galaxy) -> int:
 			best_dist = d
 			best_id = other.id
 	return best_id
+
+static func _generate_civ_wishes(planet: Planet, arch_key: String, rng: RandomNumberGenerator) -> void:
+	var pop_data: Dictionary = ARCHETYPE_POPULATION[arch_key]
+	planet.population = pop_data["pop"]
+	planet.base_max_population = pop_data["max_pop"]
+	planet.max_population = pop_data["max_pop"]
+
+	# Sustenance is universal
+	planet.civ_wishes.append({"wish_id": &"sustenance", "amount_per_pop": 0.10})
+
+	# Pick 1-2 cultural wishes weighted by archetype
+	var pool: Array = CULTURAL_WISH_POOLS[arch_key].duplicate()
+	var num_picks: int = rng.randi_range(1, 2)
+	for _i in num_picks:
+		if pool.is_empty():
+			break
+		var total_weight := 0
+		for entry: Array in pool:
+			total_weight += entry[2]
+		var roll := rng.randi_range(1, total_weight)
+		var cumulative := 0
+		for j in pool.size():
+			cumulative += pool[j][2]
+			if roll <= cumulative:
+				planet.civ_wishes.append({"wish_id": pool[j][0], "amount_per_pop": pool[j][1]})
+				pool.remove_at(j)
+				break
 
 static func _generate_name(rng: RandomNumberGenerator) -> String:
 	var prefix: String = PREFIXES[rng.randi_range(0, PREFIXES.size() - 1)]

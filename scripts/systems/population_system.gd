@@ -1,0 +1,110 @@
+class_name PopulationSystem
+extends RefCounted
+
+const TAX_PER_POP := 0.3
+const GROWTH_MAX := 0.03
+const DECLINE_MAX := -0.05
+const MIN_POPULATION := 1.0
+
+const DECAY_RATES := {
+	&"crops": 0.10,
+	&"food": 0.05,
+	&"organs": 0.15,
+}
+
+## Process population for a single planet: consume goods, collect taxes, grow/decline, decay perishables.
+static func process_population(planet: Planet) -> void:
+	_apply_converter_bonuses(planet)
+	var result := _consume_and_get_satisfaction(planet)
+	var sat: float = result[0]
+	var fulfillments: Array = result[1]
+	planet.satisfaction = sat
+	var tax_income := _collect_taxes(planet, sat)
+	var old_pop := planet.population
+	_apply_growth(planet, sat)
+	_decay_perishables(planet)
+	DebugLog.record_pop_snapshot(planet.id, old_pop, planet.population, sat, tax_income, fulfillments)
+
+## Apply converter bonuses (max_pop, tax_bonus) accumulated during Production phase.
+static func _apply_converter_bonuses(planet: Planet) -> void:
+	planet.max_population = planet.base_max_population
+	planet.max_population += planet.converter_bonuses.get("max_pop", 0.0)
+
+## Consume goods for population wishes (tiered fallback). Returns [satisfaction, fulfillments_array].
+static func _consume_and_get_satisfaction(planet: Planet) -> Array:
+	if planet.civ_wishes.is_empty():
+		return [1.0, []]
+
+	var primary_fulfillment := 0.0
+	var cultural_fulfillment := 0.0
+	var cultural_count := 0
+	var fulfillments: Array = []
+
+	for wish_entry: Dictionary in planet.civ_wishes:
+		var wish_id: StringName = wish_entry["wish_id"]
+		var per_pop: float = wish_entry["amount_per_pop"]
+		var wish_def: WishDef = GameData.wishes.get(wish_id)
+		if not wish_def:
+			continue
+
+		var required: float = snapped(per_pop * planet.population, 0.1)
+		if required < 0.1:
+			required = 0.1
+
+		# Consume tiers best-first until required is met
+		var total_consumed := 0.0
+		var consumed_items: Array = []
+		var remaining := required
+		for tier_item_id: StringName in wish_def.tiers:
+			if remaining < 0.1:
+				break
+			var available := planet.inventory.get_amount(tier_item_id)
+			if available < 0.1:
+				continue
+			var take: float = snapped(minf(remaining, available), 0.1)
+			if take > 0.0:
+				planet.inventory.remove(tier_item_id, take)
+				total_consumed += take
+				remaining -= take
+				consumed_items.append({"item_id": tier_item_id, "amount": take})
+
+		var fulfillment: float = total_consumed / required if required > 0.0 else 1.0
+		fulfillments.append({"wish_id": wish_id, "consumed": total_consumed, "required": required, "consumed_items": consumed_items})
+
+		if wish_def.is_primary:
+			primary_fulfillment = fulfillment
+		else:
+			cultural_fulfillment += fulfillment
+			cultural_count += 1
+
+	if cultural_count > 0:
+		cultural_fulfillment /= cultural_count
+
+	return [primary_fulfillment * 0.6 + cultural_fulfillment * 0.4, fulfillments]
+
+## Add tax income to planet gold based on population and satisfaction. Returns income.
+static func _collect_taxes(planet: Planet, sat: float) -> float:
+	var tax_bonus: float = planet.converter_bonuses.get("tax_bonus", 0.0)
+	var tax_rate: float = TAX_PER_POP + tax_bonus
+	var income: float = snapped(planet.population * tax_rate * sat, 0.1)
+	if income > 0.0:
+		planet.inventory.add(&"gold", income)
+	return income
+
+## Grow or decline population based on satisfaction.
+static func _apply_growth(planet: Planet, sat: float) -> void:
+	var growth_rate: float = lerpf(DECLINE_MAX, GROWTH_MAX, sat)
+	var delta: float = snapped(planet.population * growth_rate, 0.1)
+	planet.population = clampf(planet.population + delta, MIN_POPULATION, planet.max_population)
+	planet.population = snapped(planet.population, 0.1)
+
+## Decay perishable goods.
+static func _decay_perishables(planet: Planet) -> void:
+	for item_id: StringName in DECAY_RATES:
+		var rate: float = DECAY_RATES[item_id]
+		var stock := planet.inventory.get_amount(item_id)
+		if stock <= 0.0:
+			continue
+		var loss: float = snapped(stock * rate, 0.1)
+		if loss >= 0.1:
+			planet.inventory.remove(item_id, loss)

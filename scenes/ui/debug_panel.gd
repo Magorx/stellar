@@ -1,0 +1,379 @@
+class_name DebugPanel
+extends PanelContainer
+
+const HEADER_COLOR := Color(0.4, 0.95, 0.75, 1.0)
+const TEXT_COLOR := Color(0.5, 0.85, 0.7, 0.85)
+const DIM_COLOR := Color(0.4, 0.6, 0.55, 0.6)
+const GOOD_COLOR := Color(0.3, 1.0, 0.5, 1.0)
+const WARN_COLOR := Color(1.0, 0.85, 0.3, 0.9)
+const BAD_COLOR := Color(1.0, 0.3, 0.3, 0.7)
+
+var _tabs: Array[Dictionary] = []  # [{name, builder: Callable}]
+var _tab_bar: HBoxContainer
+var _content: VBoxContainer
+var _scroll: ScrollContainer
+var _current_tab: int = 0
+
+# Turn navigation
+var _viewed_turn: int = -1  # -1 = current turn
+var _turn_nav: HBoxContainer
+var _turn_label: Label
+
+func _ready() -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.02, 0.04, 0.08, 0.92)
+	style.border_color = Color(0.1, 0.6, 0.5, 0.4)
+	style.border_width_top = 1
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	add_theme_stylebox_override("panel", style)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	add_child(vbox)
+
+	var title := Label.new()
+	title.text = "DEBUG"
+	title.add_theme_color_override("font_color", HEADER_COLOR)
+	title.add_theme_font_size_override("font_size", 15)
+	vbox.add_child(title)
+
+	# Tab bar
+	_tab_bar = HBoxContainer.new()
+	_tab_bar.add_theme_constant_override("separation", 2)
+	vbox.add_child(_tab_bar)
+
+	var sep := HSeparator.new()
+	sep.add_theme_stylebox_override("separator", StyleBoxLine.new())
+	vbox.add_child(sep)
+
+	# Scrollable content area
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(_scroll)
+
+	_content = VBoxContainer.new()
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_theme_constant_override("separation", 4)
+	_scroll.add_child(_content)
+
+	# Turn navigation bar (at bottom)
+	var sep2 := HSeparator.new()
+	sep2.add_theme_stylebox_override("separator", StyleBoxLine.new())
+	vbox.add_child(sep2)
+
+	_turn_nav = HBoxContainer.new()
+	_turn_nav.add_theme_constant_override("separation", 4)
+	_turn_nav.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(_turn_nav)
+
+	var btn_prev := Button.new()
+	btn_prev.text = "<"
+	btn_prev.add_theme_font_size_override("font_size", 12)
+	btn_prev.pressed.connect(_nav_prev)
+	_style_nav_button(btn_prev)
+	_turn_nav.add_child(btn_prev)
+
+	_turn_label = Label.new()
+	_turn_label.add_theme_color_override("font_color", DIM_COLOR)
+	_turn_label.add_theme_font_size_override("font_size", 11)
+	_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_turn_label.custom_minimum_size.x = 80
+	_turn_nav.add_child(_turn_label)
+
+	var btn_next := Button.new()
+	btn_next.text = ">"
+	btn_next.add_theme_font_size_override("font_size", 12)
+	btn_next.pressed.connect(_nav_next)
+	_style_nav_button(btn_next)
+	_turn_nav.add_child(btn_next)
+
+	# Register built-in tabs
+	register_tab("STATUS", _build_status_tab)
+	register_tab("TRADE", _build_trade_tab)
+	register_tab("PROD", _build_converter_tab)
+
+	_refresh_tab_bar()
+
+## Register a new tab. Call this to extend the debug panel with new views.
+func register_tab(tab_name: String, builder: Callable) -> void:
+	_tabs.append({"name": tab_name, "builder": builder})
+	_refresh_tab_bar()
+
+var _last_planet: Planet
+var _galaxy: Galaxy
+
+## Main update method — called from game_manager._refresh_ui().
+func update_panel(planet: Planet, galaxy: Galaxy = null) -> void:
+	_last_planet = planet
+	if galaxy:
+		_galaxy = galaxy
+	# Reset to current turn when game state updates
+	_viewed_turn = -1
+	_rebuild_content()
+
+func _get_viewed_turn() -> int:
+	if _viewed_turn < 0:
+		return DebugLog.current_turn
+	return _viewed_turn
+
+func _rebuild_content() -> void:
+	_clear_content()
+	_update_turn_label()
+	if _last_planet and _current_tab < _tabs.size():
+		_tabs[_current_tab]["builder"].call(_last_planet)
+
+func _update_turn_label() -> void:
+	var t := _get_viewed_turn()
+	if _viewed_turn < 0:
+		_turn_label.text = "Turn %d" % t
+		_turn_label.add_theme_color_override("font_color", HEADER_COLOR)
+	else:
+		_turn_label.text = "Turn %d" % t
+		_turn_label.add_theme_color_override("font_color", DIM_COLOR)
+
+func _nav_prev() -> void:
+	var turns := DebugLog.get_turn_list()
+	if turns.is_empty():
+		return
+	var current := _get_viewed_turn()
+	# Find the turn before current
+	for i in range(turns.size() - 1, -1, -1):
+		if turns[i] < current:
+			_viewed_turn = turns[i]
+			_rebuild_content()
+			return
+
+func _nav_next() -> void:
+	var turns := DebugLog.get_turn_list()
+	if turns.is_empty():
+		return
+	var current := _get_viewed_turn()
+	# Find the turn after current
+	for i in turns.size():
+		if turns[i] > current:
+			if turns[i] == DebugLog.current_turn:
+				_viewed_turn = -1  # back to live
+			else:
+				_viewed_turn = turns[i]
+			_rebuild_content()
+			return
+	# Already at latest — snap to live
+	_viewed_turn = -1
+	_rebuild_content()
+
+func _refresh_tab_bar() -> void:
+	for child in _tab_bar.get_children():
+		child.queue_free()
+	for i in _tabs.size():
+		var btn := Button.new()
+		btn.text = _tabs[i]["name"]
+		btn.add_theme_font_size_override("font_size", 11)
+		var idx := i
+		btn.pressed.connect(func() -> void: _select_tab(idx))
+		_style_tab_button(btn, i == _current_tab)
+		_tab_bar.add_child(btn)
+
+func _select_tab(idx: int) -> void:
+	_current_tab = idx
+	_refresh_tab_bar()
+	_rebuild_content()
+
+func _clear_content() -> void:
+	for child in _content.get_children():
+		child.queue_free()
+
+func _style_tab_button(btn: Button, active: bool) -> void:
+	var style := StyleBoxFlat.new()
+	style.set_content_margin_all(4)
+	style.set_border_width_all(1)
+	if active:
+		style.bg_color = Color(0.08, 0.25, 0.18, 0.9)
+		style.border_color = Color(0.1, 0.6, 0.5, 0.6)
+		btn.add_theme_color_override("font_color", HEADER_COLOR)
+	else:
+		style.bg_color = Color(0.03, 0.08, 0.06, 0.6)
+		style.border_color = Color(0.1, 0.3, 0.25, 0.3)
+		btn.add_theme_color_override("font_color", DIM_COLOR)
+	btn.add_theme_stylebox_override("normal", style)
+	var hover := style.duplicate()
+	hover.bg_color = Color(0.1, 0.3, 0.22, 0.9)
+	btn.add_theme_stylebox_override("hover", hover)
+
+func _style_nav_button(btn: Button) -> void:
+	var style := StyleBoxFlat.new()
+	style.set_content_margin_all(2)
+	style.bg_color = Color(0.05, 0.12, 0.1, 0.8)
+	style.set_border_width_all(1)
+	style.border_color = Color(0.1, 0.4, 0.35, 0.4)
+	btn.add_theme_stylebox_override("normal", style)
+	btn.add_theme_color_override("font_color", HEADER_COLOR)
+	btn.custom_minimum_size = Vector2(24, 0)
+	var hover := style.duplicate()
+	hover.bg_color = Color(0.1, 0.25, 0.2, 0.9)
+	btn.add_theme_stylebox_override("hover", hover)
+
+# ---- Tab 0: Planet Status ----
+
+func _build_status_tab(planet: Planet) -> void:
+	var turn := _get_viewed_turn()
+	var snap := DebugLog.get_planet_snapshot(planet.id, turn)
+
+	_add_label("%s" % planet.planet_name, HEADER_COLOR, 13)
+	_add_label("Gold: %.1f$" % planet.inventory.get_amount(&"gold"), TEXT_COLOR, 12)
+	_add_separator()
+
+	var pop_new: float = snap.get("pop_new", planet.population)
+	var pop_old: float = snap.get("pop_old", planet.population)
+	var pop_delta: float = pop_new - pop_old
+	var delta_str := "+%.1f" % pop_delta if pop_delta >= 0 else "%.1f" % pop_delta
+	var delta_color := GOOD_COLOR if pop_delta >= 0 else BAD_COLOR
+	_add_label("POP  %.1f / %.1f" % [planet.population, planet.max_population], TEXT_COLOR, 12)
+	_add_label("     (%s last turn)" % delta_str, delta_color, 11)
+
+	var sat: float = snap.get("satisfaction", planet.satisfaction)
+	var sat_color := GOOD_COLOR if sat >= 0.7 else (WARN_COLOR if sat >= 0.4 else BAD_COLOR)
+	_add_label("SAT  %.0f%%" % (sat * 100.0), sat_color, 12)
+	_add_separator()
+
+	_add_label("NEEDS", DIM_COLOR, 11)
+	var fulfillments: Array = snap.get("fulfillments", [])
+	if fulfillments.is_empty():
+		for wish_entry: Dictionary in planet.civ_wishes:
+			var wish_name := _wish_name(wish_entry["wish_id"])
+			var req: float = snapped(wish_entry["amount_per_pop"] * planet.population, 0.1)
+			_add_label("  %-14s %.1f/turn" % [wish_name, req], TEXT_COLOR, 11)
+	else:
+		for f: Dictionary in fulfillments:
+			var wish_name := _wish_name(f["wish_id"])
+			var consumed: float = f["consumed"]
+			var required: float = f["required"]
+			var pct: float = consumed / required * 100.0 if required > 0 else 100.0
+			var color := GOOD_COLOR if pct >= 90.0 else (WARN_COLOR if pct >= 50.0 else BAD_COLOR)
+			var tier_str := _consumed_tiers_str(f.get("consumed_items", []))
+			_add_label("  %-11s %.1f/%.1f  %.0f%%" % [wish_name, consumed, required, pct], color, 11)
+			if not tier_str.is_empty():
+				_add_label("    (%s)" % tier_str, DIM_COLOR, 10)
+	_add_separator()
+
+	var tax: float = snap.get("tax_income", 0.0)
+	_add_label("TAX  +%.1f$/turn" % tax, TEXT_COLOR, 12)
+
+# ---- Tab 1: Trade Log ----
+
+func _build_trade_tab(planet: Planet) -> void:
+	var turn := _get_viewed_turn()
+	var trades: Array = DebugLog.get_trades_for(planet.id, turn)
+
+	if trades.is_empty():
+		_add_label("No trades this turn", DIM_COLOR, 12)
+		return
+
+	var buys: Array = []
+	var sells: Array = []
+	for t: Dictionary in trades:
+		if t["is_buy"]:
+			buys.append(t)
+		else:
+			sells.append(t)
+
+	if not buys.is_empty():
+		_add_label("BOUGHT", HEADER_COLOR, 12)
+		for t: Dictionary in buys:
+			var item_name := _item_name(t["item_id"])
+			var partner := _planet_name(t["partner_id"])
+			_add_label("  %.1ft %s  %.1f$" % [t["amount"], item_name, t["gold_cost"]], TEXT_COLOR, 11)
+			_add_label("    from %s" % partner, DIM_COLOR, 10)
+
+	if not sells.is_empty():
+		if not buys.is_empty():
+			_add_separator()
+		_add_label("SOLD", HEADER_COLOR, 12)
+		for t: Dictionary in sells:
+			var item_name := _item_name(t["item_id"])
+			var partner := _planet_name(t["partner_id"])
+			_add_label("  %.1ft %s  %.1f$" % [t["amount"], item_name, t["gold_cost"]], TEXT_COLOR, 11)
+			_add_label("    to %s" % partner, DIM_COLOR, 10)
+
+# ---- Tab 2: Converters ----
+
+func _build_converter_tab(planet: Planet) -> void:
+	var turn := _get_viewed_turn()
+	var converters: Array = DebugLog.get_converters_for(planet.id, turn)
+
+	if converters.is_empty():
+		_add_label("No converters ran", DIM_COLOR, 12)
+		return
+
+	for c: Dictionary in converters:
+		var name_color := WARN_COLOR if c["is_consumer"] else HEADER_COLOR
+		_add_label(c["name"], name_color, 12)
+
+		# Inputs consumed
+		var inputs: Dictionary = c["inputs"]
+		if not inputs.is_empty():
+			var parts: Array[String] = []
+			for item_id: StringName in inputs:
+				parts.append("%.1f %s" % [inputs[item_id], _item_name(item_id)])
+			_add_label("  in:  %s" % ", ".join(parts), TEXT_COLOR, 10)
+
+		# Outputs produced
+		var outputs: Dictionary = c["outputs"]
+		if not outputs.is_empty():
+			var parts: Array[String] = []
+			for item_id: StringName in outputs:
+				parts.append("%.1f %s" % [outputs[item_id], _item_name(item_id)])
+			_add_label("  out: %s" % ", ".join(parts), GOOD_COLOR, 10)
+
+		# Consumer bonuses
+		if c["is_consumer"]:
+			var bonuses: Dictionary = c["bonuses"]
+			var parts: Array[String] = []
+			for key: String in bonuses:
+				parts.append("%s +%.1f" % [key, bonuses[key]])
+			if not parts.is_empty():
+				_add_label("  bonus: %s" % ", ".join(parts), WARN_COLOR, 10)
+
+		_add_separator()
+
+# ---- Helpers ----
+
+func _add_label(text: String, color: Color, size: int) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_font_size_override("font_size", size)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_content.add_child(lbl)
+	return lbl
+
+func _add_separator() -> void:
+	var sep := HSeparator.new()
+	sep.add_theme_stylebox_override("separator", StyleBoxLine.new())
+	_content.add_child(sep)
+
+func _item_name(item_id: StringName) -> String:
+	if GameData.items.has(item_id):
+		return GameData.items[item_id].name
+	return str(item_id)
+
+func _planet_name(planet_id: int) -> String:
+	if _galaxy:
+		var p: Planet = _galaxy.get_planet(planet_id)
+		if p:
+			return p.planet_name
+	return "Planet %d" % planet_id
+
+func _wish_name(wish_id: StringName) -> String:
+	if GameData.wishes.has(wish_id):
+		return GameData.wishes[wish_id].name
+	return str(wish_id)
+
+func _consumed_tiers_str(consumed_items: Array) -> String:
+	var parts: Array[String] = []
+	for ci: Dictionary in consumed_items:
+		parts.append(_item_name(ci["item_id"]))
+	return "+".join(parts)

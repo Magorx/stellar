@@ -6,22 +6,56 @@ const TRADE_BANDWIDTH := 3.0
 
 ## Run gold-based auto-trade for the entire galaxy.
 ## Planets buy resources they need using gold from their inventory.
-## Priority 1: converter inputs. Priority 2: general shortages.
+## Priority 1: population needs. Priority 2: converter inputs. Priority 3: general shortages.
 static func run_trade(galaxy: Galaxy) -> void:
 	var planets: Array = galaxy.get_all_planets()
 	# Shuffle to avoid ordering bias
 	planets.shuffle()
 
-	# Priority 1: buy converter inputs
+	# Priority 1: buy population needs (food + cultural items)
+	for planet: Planet in planets:
+		_buy_population_needs(planet, galaxy)
+
+	planets.shuffle()
+
+	# Priority 2: buy converter inputs
 	for planet: Planet in planets:
 		_buy_converter_inputs(planet, galaxy)
 
-	# Reshuffle for fairness in round 2
+	# Reshuffle for fairness in round 3
 	planets.shuffle()
 
-	# Priority 2: buy general shortages (high local price = low stock = want it)
+	# Priority 3: buy general shortages (high local price = low stock = want it)
 	for planet: Planet in planets:
 		_buy_general_shortages(planet, galaxy)
+
+## Buy items needed to sustain this planet's population wishes (tiered).
+static func _buy_population_needs(planet: Planet, galaxy: Galaxy) -> void:
+	for wish_entry: Dictionary in planet.civ_wishes:
+		var wish_id: StringName = wish_entry["wish_id"]
+		var wish_def: WishDef = GameData.wishes.get(wish_id)
+		if not wish_def:
+			continue
+		var required: float = snapped(wish_entry["amount_per_pop"] * planet.population, 0.1)
+		var target: float = required * 2.0
+
+		# Sum stock across all tiers
+		var total_have := 0.0
+		for tier_item_id: StringName in wish_def.tiers:
+			total_have += planet.inventory.get_amount(tier_item_id)
+
+		if total_have >= target:
+			continue
+
+		# Buy best tier first, fallback to lower
+		var deficit: float = snapped(target - total_have, 0.1)
+		for tier_item_id: StringName in wish_def.tiers:
+			if deficit < 0.1:
+				break
+			_try_buy_from_neighbors(planet, tier_item_id, deficit, galaxy)
+			# Recalculate how much we still need after buying this tier
+			var bought := planet.inventory.get_amount(tier_item_id)
+			deficit = snapped(deficit - bought, 0.1)
 
 ## Buy items needed by this planet's producer converters.
 static func _buy_converter_inputs(planet: Planet, galaxy: Galaxy) -> void:
@@ -116,4 +150,5 @@ static func _try_buy_from_neighbors(buyer: Planet, item_id: StringName, want_amo
 		seller.inventory.remove(item_id, amount)
 		buyer.inventory.add(item_id, amount)
 
+		DebugLog.record_trade(buyer.id, seller.id, item_id, amount, total_cost)
 		remaining -= amount

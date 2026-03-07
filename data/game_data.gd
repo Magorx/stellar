@@ -6,6 +6,7 @@ extends RefCounted
 
 static var items: Dictionary = {}       # id -> ItemDef
 static var converters: Dictionary = {}  # id -> ConverterDef
+static var wishes: Dictionary = {}      # id -> WishDef
 static var _loaded: bool = false
 
 static func load_all() -> void:
@@ -13,6 +14,7 @@ static func load_all() -> void:
 		return
 	_register_items()
 	_register_converters()
+	_register_wishes()
 	_loaded = true
 
 # ---- Items ----
@@ -80,25 +82,25 @@ static func _register_converters() -> void:
 		{&"clones": 1.0},
 		{&"machinery": 20.0, &"gold": 100.0})
 
-	# Consumers (items -> gold sinks, creating demand)
+	# Consumers (consume goods for population bonuses — no gold output)
 	_converter(&"population_center", "Population Center",
 		{&"food": 1.0, &"electronics": 0.5},
-		{&"gold": 3.0},
+		{},
 		{&"machinery": 5.0, &"gold": 20.0})
 
 	_converter(&"military_base", "Military Base",
 		{&"machinery": 1.0, &"refined_metal": 0.5},
-		{&"gold": 4.0},
+		{},
 		{&"machinery": 10.0, &"gold": 40.0})
 
 	_converter(&"luxury_market", "Luxury Market",
 		{&"clones": 1.0, &"food": 0.5},
-		{&"gold": 10.0},
+		{},
 		{&"machinery": 15.0, &"gold": 60.0})
 
 	_converter(&"construction_yard", "Construction Yard",
 		{&"cogs": 2.0, &"refined_metal": 1.0},
-		{&"gold": 3.0},
+		{},
 		{&"machinery": 8.0, &"gold": 30.0})
 
 static func _converter(id: StringName, conv_name: String, inputs: Dictionary, outputs: Dictionary, cost: Dictionary) -> void:
@@ -109,3 +111,21 @@ static func _converter(id: StringName, conv_name: String, inputs: Dictionary, ou
 	d.outputs = outputs
 	d.creation_cost = cost
 	converters[id] = d
+
+# ---- Wishes ----
+
+static func _register_wishes() -> void:
+	_wish(&"sustenance", "Sustenance", [&"food", &"crops"], 0.10, true)
+	_wish(&"tech",       "Technology", [&"electronics", &"cogs", &"refined_metal"], 0.05, false)
+	_wish(&"comfort",    "Comfort",    [&"machinery", &"cogs"], 0.04, false)
+	_wish(&"biotech",    "Biotech",    [&"clones", &"organs"], 0.03, false)
+	_wish(&"luxury",     "Luxury",     [&"electronics", &"machinery"], 0.04, false)
+
+static func _wish(id: StringName, wish_name: String, tiers: Array[StringName], amount: float, primary: bool) -> void:
+	var d := WishDef.new()
+	d.id = id
+	d.name = wish_name
+	d.tiers = tiers
+	d.base_amount_per_pop = amount
+	d.is_primary = primary
+	wishes[id] = d

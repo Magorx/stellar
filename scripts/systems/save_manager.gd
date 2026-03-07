@@ -44,6 +44,9 @@ static func delete_save() -> void:
 static func _serialize_planets(galaxy: Galaxy) -> Array:
 	var result: Array = []
 	for planet: Planet in galaxy.get_all_planets():
+		var wishes_data: Array = []
+		for w: Dictionary in planet.civ_wishes:
+			wishes_data.append({"wish_id": str(w["wish_id"]), "amount_per_pop": w["amount_per_pop"]})
 		result.append({
 			"id": planet.id,
 			"name": planet.planet_name,
@@ -55,6 +58,9 @@ static func _serialize_planets(galaxy: Galaxy) -> Array:
 			"laws": planet.laws.duplicate(true),
 			"price_offsets": planet.price_offsets.duplicate(),
 			"active_events": planet.active_events.duplicate(true),
+			"population": planet.population,
+			"base_max_population": planet.base_max_population,
+			"civ_wishes": wishes_data,
 		})
 	return result
 
@@ -113,6 +119,13 @@ static func _deserialize_galaxy(data: Dictionary) -> Galaxy:
 			restored["turns_remaining"] = int(evt.get("turns_remaining", 0))
 			restored["magnitude"] = float(evt.get("magnitude", 0.0))
 			planet.active_events.append(restored)
+		# Restore population & wishes
+		planet.population = float(pd.get("population", 10.0))
+		planet.base_max_population = float(pd.get("base_max_population", 20.0))
+		planet.max_population = planet.base_max_population
+		var wishes_arr: Array = pd.get("civ_wishes", [])
+		for w: Dictionary in wishes_arr:
+			planet.civ_wishes.append({"wish_id": StringName(w["wish_id"]), "amount_per_pop": float(w["amount_per_pop"])})
 		galaxy.planets[planet.id] = planet
 	return galaxy
 

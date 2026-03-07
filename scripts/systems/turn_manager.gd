@@ -5,10 +5,11 @@ signal phase_started(phase: Galaxy.Phase)
 signal phase_ended(phase: Galaxy.Phase)
 signal turn_completed(turn: int)
 
-## Execute a full turn: Events → Noise → Extraction → Production → Trade.
+## Execute a full turn: Events → Noise → Extraction → Production → Population → Trade.
 ## Returns the new turn number.
 static func execute_turn(galaxy: Galaxy) -> int:
 	galaxy.current_turn += 1
+	DebugLog.begin_turn(galaxy.current_turn)
 
 	# Randomize per-turn price noise
 	EventSystem.randomize_price_noise(galaxy)
@@ -22,8 +23,15 @@ static func execute_turn(galaxy: Galaxy) -> int:
 		ConverterRunner.run_extraction(planet)
 
 	# Production phase: run all non-generator converters (includes consumers)
+	# Reset converter bonuses before production so consumers can accumulate fresh
+	for planet: Planet in galaxy.get_all_planets():
+		planet.converter_bonuses = {}
 	for planet: Planet in galaxy.get_all_planets():
 		ConverterRunner.run_production(planet)
+
+	# Population phase: consume goods, collect taxes, grow/decline, decay perishables
+	for planet: Planet in galaxy.get_all_planets():
+		PopulationSystem.process_population(planet)
 
 	# Trade phase: auto-trade between adjacent planets
 	TradeSystem.run_trade(galaxy)

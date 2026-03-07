@@ -12,6 +12,14 @@ var price_offsets: Dictionary = {}  # item_id -> float (persistent per-planet pr
 var price_noise: Dictionary = {}   # item_id -> float (per-turn random fluctuation, ~0.92-1.08)
 var active_events: Array[Dictionary] = []  # [{type, item_id, turns_remaining, magnitude, description}]
 
+# Population system
+var population: float = 10.0
+var base_max_population: float = 20.0
+var max_population: float = 20.0  # base + converter bonuses (recalculated each turn)
+var civ_wishes: Array[Dictionary] = []  # [{wish_id: StringName, amount_per_pop: float}]
+var satisfaction: float = 1.0  # cached for UI (0.0-1.0)
+var converter_bonuses: Dictionary = {}  # accumulator reset each turn {max_pop: float, tax_bonus: float}
+
 func _init() -> void:
 	inventory = Inventory.new()
 	inventory.capacity = -1.0  # unlimited for planets
