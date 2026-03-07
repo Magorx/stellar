@@ -79,7 +79,7 @@ func _ready() -> void:
 func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 	_player = player
 	_galaxy = galaxy
-	_title_label.text = planet.planet_name
+	_title_label.text = "%s  %.1f$" % [planet.planet_name, planet.inventory.get_amount(&"gold")]
 
 	# Clear old rows
 	for child in _items_container.get_children():
@@ -113,25 +113,31 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 		_add_cell(row, display_name, TEXT_COLOR, 100, 12)
 		# Stock
 		_add_cell(row, "%.1f" % amount, TEXT_COLOR, 50, 12)
-		# Buy price (colored by whether it's profitable vs standard)
-		var buy_col := TEXT_COLOR
-		if item_def:
-			buy_col = PROFIT_COLOR if buy_price < item_def.standard_price else LOSS_COLOR if buy_price > item_def.standard_price * 1.5 else TEXT_COLOR
-		var buy_btn := _add_button(row, "%.1f$" % buy_price, buy_col, 45)
-		buy_btn.pressed.connect(func(): item_buy_requested.emit(item_id))
-		# Sell price
-		var sell_col := TEXT_COLOR
-		if item_def:
-			sell_col = PROFIT_COLOR if sell_price > item_def.standard_price else LOSS_COLOR if sell_price < item_def.standard_price * 0.5 else TEXT_COLOR
-		var sell_btn := _add_button(row, "%.1f$" % sell_price, sell_col, 45)
-		sell_btn.pressed.connect(func(): item_sell_requested.emit(item_id))
-		# Underline sell price if player has this item
-		if player.inventory.get_amount(item_id) > 0.001:
+		# Buy price — only show if planet has stock
+		var has_stock := amount > 0.001
+		if has_stock:
+			var buy_col := TEXT_COLOR
+			if item_def:
+				buy_col = PROFIT_COLOR if buy_price < item_def.standard_price else LOSS_COLOR if buy_price > item_def.standard_price * 1.5 else TEXT_COLOR
+			var buy_btn := _add_button(row, "%.1f$" % buy_price, buy_col, 45)
+			buy_btn.pressed.connect(func(): item_buy_requested.emit(item_id))
+		else:
+			_add_cell(row, "-", DIM_COLOR, 45, 12)
+		# Sell price — only show if player has this item
+		var player_has := player.inventory.get_amount(item_id) > 0.001
+		if player_has:
+			var sell_col := TEXT_COLOR
+			if item_def:
+				sell_col = PROFIT_COLOR if sell_price > item_def.standard_price else LOSS_COLOR if sell_price < item_def.standard_price * 0.5 else TEXT_COLOR
+			var sell_btn := _add_button(row, "%.1f$" % sell_price, sell_col, 45)
+			sell_btn.pressed.connect(func(): item_sell_requested.emit(item_id))
 			var underline := StyleBoxFlat.new()
 			underline.bg_color = Color.TRANSPARENT
 			underline.border_color = sell_col
 			underline.border_width_bottom = 1
 			sell_btn.add_theme_stylebox_override("normal", underline)
+		else:
+			_add_cell(row, "-", DIM_COLOR, 45, 12)
 
 	# Converters
 	for child in _converters_container.get_children():

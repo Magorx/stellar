@@ -213,7 +213,7 @@ func _on_sell_requested(item_id: StringName) -> void:
 		return
 	var planet := get_current_planet()
 	var unit_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman)
-	var max_amt := ActionHandler.max_sellable(player, item_id)
+	var max_amt := ActionHandler.max_sellable(player, galaxy, item_id)
 	if max_amt < 0.1:
 		return
 	trade_dialog.open_sell(item_id, unit_price, max_amt)

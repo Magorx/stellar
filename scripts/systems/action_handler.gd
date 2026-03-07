@@ -25,9 +25,11 @@ static func buy(player: Player, galaxy: Galaxy, item_id: StringName, amount: flo
 	if not player.inventory.has(&"gold", total):
 		return [ActionResult.NOT_ENOUGH_GOLD, 0.0]
 
-	# Gold purchases don't take cargo space (gold→gold), but other items do
-	if item_id != &"gold" and amount > player.inventory.get_free_space() + 0.001:
-		return [ActionResult.NO_CARGO_SPACE, 0.0]
+	# Net cargo change: gaining item, losing gold. Check if it fits.
+	if item_id != &"gold":
+		var net_cargo := amount - total  # item gained minus gold spent
+		if net_cargo > player.inventory.get_free_space() + 0.001:
+			return [ActionResult.NO_CARGO_SPACE, 0.0]
 
 	player.inventory.remove(&"gold", total)
 	planet.inventory.add(&"gold", total)
@@ -62,13 +64,17 @@ static func sell(player: Player, galaxy: Galaxy, item_id: StringName, amount: fl
 	var unit_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman)
 	var total: float = snapped(unit_price * amount, 0.1)
 
+	# Planet must pay from its gold — limit to what it can afford
+	var planet_gold := planet.inventory.get_amount(&"gold")
+	if planet_gold < total - 0.001:
+		return [ActionResult.NOT_ENOUGH_GOLD, 0.0]
+
 	player.inventory.remove(item_id, amount)
 	# Clear cost basis if fully sold
 	if player.inventory.get_amount(item_id) < 0.001:
 		player.cost_basis.erase(item_id)
-	# Planet pays from its gold; if it doesn't have enough, player still gets full price
-	var planet_gold := planet.inventory.get_amount(&"gold")
-	planet.inventory.remove(&"gold", minf(total, planet_gold))
+	planet.inventory.remove(&"gold", total)
+	planet.inventory.add(item_id, amount)
 	player.inventory.add(&"gold", total)
 
 	return [ActionResult.OK, total]
@@ -91,12 +97,28 @@ static func max_buyable(player: Player, galaxy: Galaxy, item_id: StringName) -> 
 	if unit_price <= 0:
 		return 0.0
 	var afford: float = snapped(player.inventory.get_amount(&"gold") / unit_price, 0.1)
-	var space := player.inventory.get_free_space() if item_id != &"gold" else INF
+	# Cargo space: buying removes gold (freeing space) and adds item.
+	# Net cargo change per unit = 1.0 - unit_price (item weight minus gold spent).
+	# If unit_price >= 1.0, cargo decreases or stays same — no space limit.
+	var space := INF
+	if item_id != &"gold":
+		var net_per_unit := 1.0 - unit_price
+		if net_per_unit > 0.001:
+			space = snapped(player.inventory.get_free_space() / net_per_unit, 0.1)
+		# else: net_per_unit <= 0 means cargo doesn't increase, space is INF
 	return snapped(minf(minf(available, afford), space), 0.1)
 
 ## Get the maximum amount of an item the player can sell.
-static func max_sellable(player: Player, item_id: StringName) -> float:
-	return player.inventory.get_amount(item_id)
+static func max_sellable(player: Player, galaxy: Galaxy, item_id: StringName) -> float:
+	var have := player.inventory.get_amount(item_id)
+	var planet := galaxy.get_planet(player.current_planet_id)
+	if not planet:
+		return have
+	var unit_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman)
+	if unit_price <= 0.001:
+		return 0.0
+	var planet_afford: float = snapped(planet.inventory.get_amount(&"gold") / unit_price, 0.1)
+	return snapped(minf(have, planet_afford), 0.1)
 
 ## Upgrade the player's ship to the next tier.
 static func upgrade_ship(player: Player) -> ActionResult:

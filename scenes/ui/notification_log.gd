@@ -5,9 +5,10 @@ const DIM_COLOR := Color(0.4, 0.6, 0.55, 0.5)
 const SURGE_COLOR := Color(1.0, 0.6, 0.2, 0.9)
 const DROP_COLOR := Color(0.3, 0.7, 1.0, 0.9)
 const INFO_COLOR := Color(0.5, 0.9, 0.7, 0.9)
+const ROW_HEIGHT := 22
 
 var _vbox: VBoxContainer
-var _scroll: ScrollContainer
+var _scroll: SnappingScroll
 
 func _ready() -> void:
 	var style := StyleBoxFlat.new()
@@ -38,14 +39,13 @@ func _ready() -> void:
 	sep.add_theme_stylebox_override("separator", StyleBoxLine.new())
 	outer.add_child(sep)
 
-	_scroll = ScrollContainer.new()
+	_scroll = SnappingScroll.new(ROW_HEIGHT, 8)
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	outer.add_child(_scroll)
 
 	_vbox = VBoxContainer.new()
 	_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_vbox.add_theme_constant_override("separation", 2)
+	_vbox.add_theme_constant_override("separation", 0)
 	_scroll.add_child(_vbox)
 
 func clear_log() -> void:
@@ -58,6 +58,7 @@ func add_notification(text: String, turn: int = -1, color: Color = INFO_COLOR) -
 	lbl.fit_content = true
 	lbl.scroll_active = false
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.custom_minimum_size.y = ROW_HEIGHT
 	lbl.add_theme_font_size_override("normal_font_size", 11)
 
 	var turn_tag := ""
