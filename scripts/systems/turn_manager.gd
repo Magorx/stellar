@@ -5,7 +5,7 @@ signal phase_started(phase: Galaxy.Phase)
 signal phase_ended(phase: Galaxy.Phase)
 signal turn_completed(turn: int)
 
-## Execute a full turn: Events → Noise → Extraction → Production → Population → Trade.
+## Execute a full turn: Events → Noise → Planning → Extraction → Production → Population → Trade.
 ## Returns the new turn number.
 static func execute_turn(galaxy: Galaxy) -> int:
 	galaxy.current_turn += 1
@@ -18,22 +18,37 @@ static func execute_turn(galaxy: Galaxy) -> int:
 	var event_messages: Array[String] = EventSystem.process_events(galaxy)
 	galaxy.last_event_messages = event_messages
 
-	# Extraction phase: run all generators on every planet
+	# Planning phase: each governor produces a TurnPlan
 	for planet: Planet in galaxy.get_all_planets():
-		ConverterRunner.run_extraction(planet)
+		planet.turn_plan = PlanetGovernor.plan_turn(planet, galaxy)
+		DebugLog.record_governor(planet.id, planet.turn_plan.extraction_ids, planet.turn_plan.production_ids, planet.turn_plan.buy_orders, planet.turn_plan.sell_orders)
 
-	# Production phase: run all non-generator converters (includes consumers)
-	# Reset converter bonuses before production so consumers can accumulate fresh
+	# Route Matching phase: create new trade routes from global orders
+	TradeRouteManager.match_global_orders(galaxy)
+
+	# Extraction phase: run generators approved by governor
+	for planet: Planet in galaxy.get_all_planets():
+		if planet.turn_plan:
+			ConverterRunner.run_extraction(planet, planet.turn_plan.extraction_ids)
+
+	# Production phase: run converters approved by governor (profit-ranked)
 	for planet: Planet in galaxy.get_all_planets():
 		planet.converter_bonuses = {}
 	for planet: Planet in galaxy.get_all_planets():
-		ConverterRunner.run_production(planet)
+		if planet.turn_plan:
+			ConverterRunner.run_production(planet, planet.turn_plan.production_ids)
 
 	# Population phase: consume goods, collect taxes, grow/decline, decay perishables
 	for planet: Planet in galaxy.get_all_planets():
 		PopulationSystem.process_population(planet)
 
-	# Trade phase: auto-trade between adjacent planets
+	# Trade phase: order-based matching between adjacent planets
 	TradeSystem.run_trade(galaxy)
+
+	# Route Execution phase: move cargo along trade routes
+	TradeRouteManager.execute_routes(galaxy)
+
+	# Route Evaluation phase: cancel unprofitable routes
+	TradeRouteManager.evaluate_routes(galaxy)
 
 	return galaxy.current_turn

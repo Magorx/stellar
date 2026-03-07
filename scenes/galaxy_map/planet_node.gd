@@ -2,6 +2,7 @@ class_name PlanetNode
 extends Control
 
 signal clicked(planet_id: int)
+signal inspected(planet_id: int)
 signal hovered(planet_id: int)
 signal unhovered(planet_id: int)
 
@@ -134,6 +135,9 @@ func _gui_input(event: InputEvent) -> void:
 				if mb.global_position.distance_to(_press_start) < 5.0:
 					clicked.emit(planet_id)
 				accept_event()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and not mb.pressed:
+			inspected.emit(planet_id)
+			accept_event()
 	# Don't consume motion events — let galaxy map handle panning
 
 func _notification(what: int) -> void:

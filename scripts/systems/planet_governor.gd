@@ -1,0 +1,244 @@
+class_name PlanetGovernor
+extends RefCounted
+
+## Per-planet AI that decides extraction, production, and trade each turn.
+## Stateless: recalculates every turn from current planet state.
+
+const OVERSTOCK_THRESHOLD := 20.0
+const BUY_PREMIUM := 1.15
+const SELL_DISCOUNT := 0.85
+const BUFFER_TURNS := 2.0
+const ROUTE_MAX_PER_PLANET := 3
+const RICH_GOLD_THRESHOLD := 50.0  # above this, planet charges tax; below, relays free for favour
+
+## Result of plan_turn(). Consumed by TurnManager to drive extraction/production,
+## and by TradeSystem to match orders.
+class TurnPlan:
+	var extraction_ids: Array[StringName] = []  # converter ids to run
+	var production_ids: Array[StringName] = []  # converter ids to run (ordered by profit)
+	var buy_orders: Array[TradeOrder] = []
+	var sell_orders: Array[TradeOrder] = []
+
+## Main entry point: analyze planet state and produce a plan for this turn.
+static func plan_turn(planet: Planet, galaxy: Galaxy) -> TurnPlan:
+	var plan := TurnPlan.new()
+	_plan_extraction(planet, plan)
+	_plan_production(planet, plan)
+	_plan_trade(planet, galaxy, plan)
+	_mark_global_orders(planet, galaxy, plan)
+	return plan
+
+## Evaluate a relay request for a trade route passing through this planet.
+## Returns {accept: bool, tax: float}.
+static func evaluate_relay_request(planet: Planet, _route, galaxy: Galaxy) -> Dictionary:
+	# Count how many routes already pass through this planet
+	var route_count := 0
+	for route in galaxy.trade_routes:
+		if route.active and planet.id in route.path and planet.id != route.seller_planet_id and planet.id != route.buyer_planet_id:
+			route_count += 1
+	if route_count >= ROUTE_MAX_PER_PLANET:
+		return {"accept": false, "tax": 0.0}
+	# Rich planets charge tax, poor planets relay free for favour
+	var gold: float = planet.inventory.get_amount(&"gold")
+	if gold >= RICH_GOLD_THRESHOLD:
+		return {"accept": true, "tax": 0.05}
+	return {"accept": true, "tax": 0.0}
+
+# ---- Extraction ----
+
+static func _plan_extraction(planet: Planet, plan: TurnPlan) -> void:
+	var generators := planet.get_generators()
+	# Score by total output market value, run highest value first
+	var scored: Array[Dictionary] = []
+	for gen: ConverterDef in generators:
+		var overstocked := false
+		var value := 0.0
+		for item_id: StringName in gen.outputs:
+			if planet.inventory.get_amount(item_id) >= OVERSTOCK_THRESHOLD:
+				overstocked = true
+				break
+			value += gen.outputs[item_id] * _get_item_value(item_id)
+		if not overstocked:
+			scored.append({"id": gen.id, "value": value})
+	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["value"] > b["value"])
+	for entry: Dictionary in scored:
+		plan.extraction_ids.append(entry["id"])
+
+# ---- Production ----
+
+static func _plan_production(planet: Planet, plan: TurnPlan) -> void:
+	var producers := planet.get_producers()
+	var scored: Array[Dictionary] = []
+
+	# Build set of items consumed by local converters (for supply chain awareness)
+	var locally_consumed := {}  # item_id -> true
+	for conv: ConverterDef in producers:
+		for input_id: StringName in conv.inputs:
+			locally_consumed[input_id] = true
+
+	for conv: ConverterDef in producers:
+		if ConverterRunner.CONSUMER_BONUSES.has(conv.id):
+			# Consumer converters: always run if inputs available (utility > 0)
+			if conv.can_run(planet.inventory.get_all_items()):
+				scored.append({"id": conv.id, "profit": 100.0})  # high priority
+			continue
+
+		# Check inputs available
+		if not conv.can_run(planet.inventory.get_all_items()):
+			continue
+
+		# Profit = output value - input cost
+		var revenue := 0.0
+		for item_id: StringName in conv.outputs:
+			revenue += conv.outputs[item_id] * _get_item_value(item_id)
+		var cost := 0.0
+		for item_id: StringName in conv.inputs:
+			cost += conv.inputs[item_id] * _get_item_value(item_id)
+		var profit := revenue - cost
+
+		# Supply chain: run even at a loss if output feeds another local converter,
+		# or if the planet generates raw inputs for free (e.g. mine → ore_refinery)
+		var feeds_local := false
+		for out_id: StringName in conv.outputs:
+			if locally_consumed.has(out_id):
+				feeds_local = true
+				break
+		var uses_local_gen := false
+		for gen: ConverterDef in planet.get_generators():
+			for gen_out: StringName in gen.outputs:
+				if conv.inputs.has(gen_out):
+					uses_local_gen = true
+					break
+			if uses_local_gen:
+				break
+
+		if profit > 0.0 or feeds_local or uses_local_gen:
+			# Supply chain converters: run but at lower priority than profitable ones
+			var effective_profit := profit if profit > 0.0 else 0.1
+			scored.append({"id": conv.id, "profit": effective_profit})
+
+	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["profit"] > b["profit"])
+	for entry: Dictionary in scored:
+		plan.production_ids.append(entry["id"])
+
+# ---- Trade ----
+
+static func _plan_trade(planet: Planet, galaxy: Galaxy, plan: TurnPlan) -> void:
+	_plan_buy_orders(planet, plan)
+	_plan_sell_orders(planet, plan)
+
+static func _plan_buy_orders(planet: Planet, plan: TurnPlan) -> void:
+	# 1. Population wish needs (2-turn buffer)
+	for wish_entry: Dictionary in planet.civ_wishes:
+		var wish_id: StringName = wish_entry["wish_id"]
+		var wish_def: WishDef = GameData.wishes.get(wish_id)
+		if not wish_def:
+			continue
+		var per_turn: float = wish_entry["amount_per_pop"] * planet.population
+		var target: float = per_turn * BUFFER_TURNS
+		var total_have := 0.0
+		for tier_item_id: StringName in wish_def.tiers:
+			total_have += planet.inventory.get_amount(tier_item_id)
+		if total_have >= target:
+			continue
+		var deficit: float = snapped(target - total_have, 0.1)
+		# Buy best tier first
+		for tier_item_id: StringName in wish_def.tiers:
+			if deficit < 0.1:
+				break
+			var market := PriceCalculator.get_market_price(planet, tier_item_id)
+			var buy_price: float = snapped(market * BUY_PREMIUM, 0.1)
+			plan.buy_orders.append(TradeOrder.create(tier_item_id, deficit, buy_price, planet.id, true))
+			break  # only buy top tier for now
+
+	# 2. Converter input needs (2-run buffer)
+	for conv: ConverterDef in planet.get_producers():
+		for input_id: StringName in conv.inputs:
+			var required: float = conv.inputs[input_id] * BUFFER_TURNS
+			var have: float = planet.inventory.get_amount(input_id)
+			if have >= required:
+				continue
+			var deficit: float = snapped(required - have, 0.1)
+			var market := PriceCalculator.get_market_price(planet, input_id)
+			var buy_price: float = snapped(market * BUY_PREMIUM, 0.1)
+			# Check if we already have a buy order for this item, merge
+			var merged := false
+			for existing: TradeOrder in plan.buy_orders:
+				if existing.item_id == input_id:
+					existing.amount = maxf(existing.amount, deficit)
+					existing.price = maxf(existing.price, buy_price)
+					merged = true
+					break
+			if not merged:
+				plan.buy_orders.append(TradeOrder.create(input_id, deficit, buy_price, planet.id, true))
+
+static func _plan_sell_orders(planet: Planet, plan: TurnPlan) -> void:
+	# Calculate consumption per turn for each item
+	var consumption := _estimate_consumption(planet)
+
+	for item_id: StringName in GameData.items:
+		if item_id == &"gold":
+			continue
+		var stock := planet.inventory.get_amount(item_id)
+		var reserved: float = planet.route_reserved.get(item_id, 0.0)
+		var available: float = stock - reserved
+		var per_turn: float = consumption.get(item_id, 0.0)
+		var keep: float = per_turn * BUFFER_TURNS
+		var surplus: float = snapped(available - keep, 0.1)
+		if surplus < 0.1:
+			continue
+		var market := PriceCalculator.get_market_price(planet, item_id)
+		var sell_price: float = snapped(market * SELL_DISCOUNT, 0.1)
+		plan.sell_orders.append(TradeOrder.create(item_id, surplus, sell_price, planet.id, false))
+
+## Estimate how much of each item the planet consumes per turn
+## (population wishes + converter inputs).
+static func _estimate_consumption(planet: Planet) -> Dictionary:
+	var consumption := {}  # StringName -> float
+	# Wish consumption
+	for wish_entry: Dictionary in planet.civ_wishes:
+		var wish_def: WishDef = GameData.wishes.get(wish_entry["wish_id"])
+		if not wish_def:
+			continue
+		var per_turn: float = wish_entry["amount_per_pop"] * planet.population
+		# Spread across tiers (assume top tier consumed first)
+		if not wish_def.tiers.is_empty():
+			var top_id: StringName = wish_def.tiers[0]
+			consumption[top_id] = consumption.get(top_id, 0.0) + per_turn
+	# Converter input consumption
+	for conv: ConverterDef in planet.get_producers():
+		for input_id: StringName in conv.inputs:
+			consumption[input_id] = consumption.get(input_id, 0.0) + conv.inputs[input_id]
+	return consumption
+
+## Mark orders as global if no adjacent planet can fill them.
+static func _mark_global_orders(planet: Planet, galaxy: Galaxy, plan: TurnPlan) -> void:
+	var adj_planets := galaxy.get_adjacent_planets(planet.id)
+	for order: TradeOrder in plan.buy_orders:
+		var can_fill := false
+		for adj: Planet in adj_planets:
+			if adj.turn_plan:
+				for sell: TradeOrder in adj.turn_plan.sell_orders:
+					if sell.item_id == order.item_id and sell.price <= order.price:
+						can_fill = true
+						break
+			if can_fill:
+				break
+		order.is_global = not can_fill
+	for order: TradeOrder in plan.sell_orders:
+		var can_fill := false
+		for adj: Planet in adj_planets:
+			if adj.turn_plan:
+				for buy: TradeOrder in adj.turn_plan.buy_orders:
+					if buy.item_id == order.item_id and buy.price >= order.price:
+						can_fill = true
+						break
+			if can_fill:
+				break
+		order.is_global = not can_fill
+
+## Simple item value: standard price from GameData.
+static func _get_item_value(item_id: StringName) -> float:
+	if GameData.items.has(item_id):
+		return GameData.items[item_id].standard_price
+	return 1.0

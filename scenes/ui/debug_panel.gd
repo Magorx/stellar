@@ -95,6 +95,8 @@ func _ready() -> void:
 	register_tab("STATUS", _build_status_tab)
 	register_tab("TRADE", _build_trade_tab)
 	register_tab("PROD", _build_converter_tab)
+	register_tab("GOV", _build_governor_tab)
+	register_tab("ROUTES", _build_routes_tab)
 
 	_refresh_tab_bar()
 
@@ -339,6 +341,59 @@ func _build_converter_tab(planet: Planet) -> void:
 
 		_add_separator()
 
+# ---- Tab 3: Governor Decisions ----
+
+func _build_governor_tab(planet: Planet) -> void:
+	var turn := _get_viewed_turn()
+	var gov: Dictionary = DebugLog.get_governor_for(planet.id, turn)
+
+	if gov.is_empty():
+		_add_label("No governor data", DIM_COLOR, 12)
+		return
+
+	# Extraction
+	var ext_ids: Array = gov.get("extraction_ids", [])
+	_add_label("EXTRACTION (%d)" % ext_ids.size(), HEADER_COLOR, 12)
+	if ext_ids.is_empty():
+		_add_label("  (none)", DIM_COLOR, 11)
+	else:
+		for cid in ext_ids:
+			var cname: String = str(cid)
+			if GameData.converters.has(StringName(cid)):
+				cname = GameData.converters[StringName(cid)].name
+			_add_label("  %s" % cname, TEXT_COLOR, 11)
+	_add_separator()
+
+	# Production
+	var prod_ids: Array = gov.get("production_ids", [])
+	_add_label("PRODUCTION (%d)" % prod_ids.size(), HEADER_COLOR, 12)
+	if prod_ids.is_empty():
+		_add_label("  (none)", DIM_COLOR, 11)
+	else:
+		for cid in prod_ids:
+			var cname: String = str(cid)
+			if GameData.converters.has(StringName(cid)):
+				cname = GameData.converters[StringName(cid)].name
+			_add_label("  %s" % cname, TEXT_COLOR, 11)
+	_add_separator()
+
+	# Buy orders
+	var buys: Array = gov.get("buy_orders", [])
+	_add_label("BUY ORDERS (%d)" % buys.size(), HEADER_COLOR, 12)
+	for o: Dictionary in buys:
+		_add_label("  %.1ft %s @ %.1f$" % [o["amount"], _item_name(o["item_id"]), o["price"]], WARN_COLOR, 11)
+	if buys.is_empty():
+		_add_label("  (none)", DIM_COLOR, 11)
+	_add_separator()
+
+	# Sell orders
+	var sells: Array = gov.get("sell_orders", [])
+	_add_label("SELL ORDERS (%d)" % sells.size(), HEADER_COLOR, 12)
+	for o: Dictionary in sells:
+		_add_label("  %.1ft %s @ %.1f$" % [o["amount"], _item_name(o["item_id"]), o["price"]], GOOD_COLOR, 11)
+	if sells.is_empty():
+		_add_label("  (none)", DIM_COLOR, 11)
+
 # ---- Helpers ----
 
 func _add_label(text: String, color: Color, size: int) -> Label:
@@ -377,3 +432,46 @@ func _consumed_tiers_str(consumed_items: Array) -> String:
 	for ci: Dictionary in consumed_items:
 		parts.append(_item_name(ci["item_id"]))
 	return "+".join(parts)
+
+# ---- Tab 4: Trade Routes ----
+
+func _build_routes_tab(planet: Planet) -> void:
+	if not _galaxy:
+		_add_label("No galaxy data", DIM_COLOR, 12)
+		return
+	var routes: Array = []
+	for route in _galaxy.trade_routes:
+		if route.active and planet.id in route.path:
+			routes.append(route)
+	if routes.is_empty():
+		_add_label("No active routes", DIM_COLOR, 12)
+		return
+	for route in routes:
+		var item_name := _item_name(route.item_id)
+		var seller_name := _planet_name(route.seller_planet_id)
+		var buyer_name := _planet_name(route.buyer_planet_id)
+		var role := "RELAY"
+		if route.seller_planet_id == planet.id:
+			role = "SELLER"
+		elif route.buyer_planet_id == planet.id:
+			role = "BUYER"
+		_add_label("#%d %s [%s]" % [route.id, item_name, role], HEADER_COLOR, 12)
+		_add_label("  %s → %s" % [seller_name, buyer_name], TEXT_COLOR, 11)
+		# Path with cargo positions
+		var path_parts: Array[String] = []
+		for pid in route.path:
+			var pname := _planet_name(pid)
+			var cargo: float = route.cargo_in_transit.get(pid, 0.0)
+			if cargo >= 0.1:
+				path_parts.append("%s(%.1ft)" % [pname, cargo])
+			else:
+				path_parts.append(pname)
+		_add_label("  path: %s" % " → ".join(path_parts), DIM_COLOR, 10)
+		_add_label("  %.1ft/turn @ %.1f$/t  T%d" % [route.amount_per_turn, route.agreed_price, route.turns_active], TEXT_COLOR, 10)
+		# Taxes
+		if not route.hop_taxes.is_empty():
+			var tax_parts: Array[String] = []
+			for tid in route.hop_taxes:
+				tax_parts.append("%s:%.2f$/t" % [_planet_name(tid), route.hop_taxes[tid]])
+			_add_label("  tax: %s" % ", ".join(tax_parts), WARN_COLOR, 10)
+		_add_separator()

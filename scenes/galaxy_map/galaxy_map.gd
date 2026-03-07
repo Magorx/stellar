@@ -2,6 +2,7 @@ class_name GalaxyMap
 extends Control
 
 signal planet_clicked(planet_id: int)
+signal planet_inspected(planet_id: int)
 signal planet_hovered(planet_id: int)
 signal planet_unhovered(planet_id: int)
 signal travel_finished
@@ -92,6 +93,7 @@ func _build_map() -> void:
 		_planets_layer.add_child(node)
 		node.setup(planet.id, planet.planet_name, planet.position, planet.converter_ids)
 		node.clicked.connect(_on_planet_clicked)
+		node.inspected.connect(_on_planet_inspected)
 		node.hovered.connect(_on_planet_hovered)
 		node.unhovered.connect(_on_planet_unhovered)
 		_planet_nodes[planet.id] = node
@@ -108,6 +110,9 @@ func _on_planet_clicked(planet_id: int) -> void:
 	if _animating:
 		return
 	planet_clicked.emit(planet_id)
+
+func _on_planet_inspected(planet_id: int) -> void:
+	planet_inspected.emit(planet_id)
 
 func _on_planet_hovered(planet_id: int) -> void:
 	planet_hovered.emit(planet_id)

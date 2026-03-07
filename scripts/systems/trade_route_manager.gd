@@ -1,0 +1,317 @@
+class_name TradeRouteManager
+extends RefCounted
+
+const ROUTE_MAX_HOPS := 5
+const ROUTE_DEFAULT_TAX_PER_HOP := 0.05  # gold per ton
+const ROUTE_CANCEL_AFTER_UNPROFITABLE := 3
+const ROUTE_MAX_PER_PLANET := 3
+const ROUTE_BANDWIDTH := 2.0  # tons per route per turn
+
+## Collect unmatched global orders, create new routes where profitable.
+static func match_global_orders(galaxy: Galaxy) -> void:
+	var global_buys: Array = []
+	var global_sells: Array = []
+	for planet: Planet in galaxy.get_all_planets():
+		if not planet.turn_plan:
+			continue
+		for order: TradeOrder in planet.turn_plan.buy_orders:
+			if order.is_global:
+				global_buys.append(order)
+		for order: TradeOrder in planet.turn_plan.sell_orders:
+			if order.is_global:
+				global_sells.append(order)
+
+	# Sort buys by price desc (highest bidder first)
+	global_buys.sort_custom(func(a: TradeOrder, b: TradeOrder) -> bool: return a.price > b.price)
+
+	var matched_sells := {}  # track used sell orders
+
+	for buy: TradeOrder in global_buys:
+		# Check if buyer planet already has max routes
+		if _count_planet_routes(galaxy, buy.planet_id) >= ROUTE_MAX_PER_PLANET:
+			continue
+		# Check if there's already a route for this item to this buyer
+		if _has_route_for(galaxy, buy.planet_id, buy.item_id, true):
+			continue
+
+		for si in global_sells.size():
+			if matched_sells.has(si):
+				continue
+			var sell: TradeOrder = global_sells[si]
+			if sell.item_id != buy.item_id:
+				continue
+			if sell.planet_id == buy.planet_id:
+				continue
+			if _count_planet_routes(galaxy, sell.planet_id) >= ROUTE_MAX_PER_PLANET:
+				continue
+			if _has_route_for(galaxy, sell.planet_id, sell.item_id, false):
+				continue
+
+			# Find path
+			var path := find_path(galaxy, sell.planet_id, buy.planet_id)
+			if path.is_empty() or path.size() - 1 > ROUTE_MAX_HOPS:
+				continue
+
+			# Estimate shipping cost (tax per hop for intermediaries)
+			var num_intermediaries := path.size() - 2
+			var est_tax: float = num_intermediaries * ROUTE_DEFAULT_TAX_PER_HOP
+
+			# Check profitability: buyer willing to pay >= seller ask + shipping
+			if buy.price < sell.price + est_tax:
+				continue
+
+			# Create route and negotiate
+			var route := TradeRoute.new()
+			route.id = galaxy.next_route_id
+			galaxy.next_route_id += 1
+			route.seller_planet_id = sell.planet_id
+			route.buyer_planet_id = buy.planet_id
+			route.item_id = sell.item_id
+			route.amount_per_turn = minf(minf(buy.amount, sell.amount), ROUTE_BANDWIDTH)
+			route.agreed_price = sell.price
+			route.path = path
+			route.active = true
+
+			# Negotiate with intermediaries
+			if not negotiate_intermediaries(route, galaxy):
+				continue
+
+			galaxy.trade_routes.append(route)
+			matched_sells[si] = true
+			print("Route #%d created: %s %s (%.1ft @ %.1f$) path=%s" % [
+				route.id, route.item_id,
+				_path_names(route.path, galaxy),
+				route.amount_per_turn, route.agreed_price,
+				str(route.path)])
+			break
+
+## BFS shortest path from from_id to to_id. Returns Array[int] of planet IDs.
+static func find_path(galaxy: Galaxy, from_id: int, to_id: int) -> Array[int]:
+	if from_id == to_id:
+		return [from_id]
+	var visited := {from_id: -1}  # planet_id -> parent_id
+	var queue: Array[int] = [from_id]
+	while not queue.is_empty():
+		var current: int = queue.pop_front()
+		var planet := galaxy.get_planet(current)
+		if not planet:
+			continue
+		for adj_id: int in planet.adjacent_ids:
+			if visited.has(adj_id):
+				continue
+			visited[adj_id] = current
+			if adj_id == to_id:
+				# Reconstruct path
+				var path: Array[int] = []
+				var node := to_id
+				while node != -1:
+					path.push_front(node)
+					node = visited[node]
+				return path
+			queue.append(adj_id)
+	return []  # no path found
+
+## Ask each intermediary planet's governor for relay decision.
+static func negotiate_intermediaries(route: TradeRoute, galaxy: Galaxy) -> bool:
+	route.hop_taxes = {}
+	for i in range(1, route.path.size() - 1):
+		var mid_id: int = route.path[i]
+		var mid_planet := galaxy.get_planet(mid_id)
+		if not mid_planet:
+			return false
+		var result := PlanetGovernor.evaluate_relay_request(mid_planet, route, galaxy)
+		if not result["accept"]:
+			return false
+		var tax: float = result["tax"]
+		if tax > 0.0:
+			route.hop_taxes[mid_id] = tax
+		else:
+			# Free relay — grant favour
+			if not mid_planet.favour.has(route.seller_planet_id):
+				mid_planet.favour[route.seller_planet_id] = 0.0
+			mid_planet.favour[route.seller_planet_id] += 1.0
+	return true
+
+## Move cargo 1 hop per turn along each active route.
+static func execute_routes(galaxy: Galaxy) -> void:
+	for route in galaxy.trade_routes:
+		if not route.active:
+			continue
+		route.turns_active += 1
+		var path: Array = route.path
+		var seller := galaxy.get_planet(route.seller_planet_id)
+		var buyer := galaxy.get_planet(route.buyer_planet_id)
+		if not seller or not buyer:
+			route.active = false
+			continue
+
+		# Move cargo backwards through path (so we don't double-move)
+		# Last hop: deliver to buyer
+		for i in range(path.size() - 1, 0, -1):
+			var from_id: int = path[i - 1]
+			var to_id: int = path[i]
+			var cargo: float = route.cargo_in_transit.get(from_id, 0.0)
+			if cargo < 0.1:
+				continue
+
+			var from_planet := galaxy.get_planet(from_id)
+			var to_planet := galaxy.get_planet(to_id)
+			if not from_planet or not to_planet:
+				continue
+
+			# Check cargo still exists (player may have bought it)
+			var available: float = from_planet.inventory.get_amount(route.item_id)
+			var reserved: float = from_planet.route_reserved.get(route.item_id, 0.0)
+			var actual := minf(cargo, minf(available, reserved))
+			actual = snapped(actual, 0.1)
+			if actual < 0.1:
+				# Cargo was intercepted/bought by player
+				route.cargo_in_transit[from_id] = 0.0
+				_unreserve(from_planet, route.item_id, cargo)
+				continue
+
+			# Deduct tax if intermediary
+			var tax: float = route.hop_taxes.get(from_id, 0.0)
+			if tax > 0.0 and from_id != route.seller_planet_id:
+				var tax_amount: float = snapped(actual * tax, 0.1)
+				# Intermediary receives tax in gold from buyer's payment later
+				# For simplicity, deduct tax from cargo amount
+				actual = snapped(actual - tax_amount, 0.1)
+				if actual < 0.1:
+					route.cargo_in_transit[from_id] = 0.0
+					_unreserve(from_planet, route.item_id, cargo)
+					continue
+
+			# Move cargo
+			from_planet.inventory.remove(route.item_id, actual)
+			_unreserve(from_planet, route.item_id, actual)
+			route.cargo_in_transit[from_id] = 0.0
+
+			if to_id == route.buyer_planet_id:
+				# Final delivery — buyer receives goods and pays
+				to_planet.inventory.add(route.item_id, actual)
+				var cost: float = snapped(actual * route.agreed_price, 0.1)
+				var buyer_gold: float = to_planet.inventory.get_amount(&"gold")
+				cost = minf(cost, buyer_gold)
+				to_planet.inventory.remove(&"gold", cost)
+				seller.inventory.add(&"gold", cost)
+				# Pay intermediary taxes from the revenue
+				for mid_id in route.hop_taxes:
+					var mid := galaxy.get_planet(mid_id)
+					if mid:
+						var t: float = snapped(route.hop_taxes[mid_id] * actual, 0.1)
+						t = minf(t, seller.inventory.get_amount(&"gold"))
+						seller.inventory.remove(&"gold", t)
+						mid.inventory.add(&"gold", t)
+				if cost < 0.1:
+					route.turns_unprofitable += 1
+				else:
+					route.turns_unprofitable = 0
+				print("Route #%d delivered %.1ft %s to %s for %.1f$" % [
+					route.id, actual, route.item_id,
+					to_planet.planet_name, cost])
+			else:
+				# Intermediate hop — cargo sits in waypoint inventory
+				to_planet.inventory.add(route.item_id, actual)
+				_reserve(to_planet, route.item_id, actual)
+				route.cargo_in_transit[to_id] = route.cargo_in_transit.get(to_id, 0.0) + actual
+
+		# Seller loads new cargo for this turn
+		var load_amount: float = minf(route.amount_per_turn, seller.inventory.get_amount(route.item_id))
+		# Don't load reserved goods
+		var seller_reserved: float = seller.route_reserved.get(route.item_id, 0.0)
+		var seller_available: float = seller.inventory.get_amount(route.item_id) - seller_reserved
+		load_amount = minf(load_amount, seller_available)
+		load_amount = snapped(load_amount, 0.1)
+		if load_amount >= 0.1:
+			_reserve(seller, route.item_id, load_amount)
+			route.cargo_in_transit[seller.id] = route.cargo_in_transit.get(seller.id, 0.0) + load_amount
+
+## Cancel unprofitable routes.
+static func evaluate_routes(galaxy: Galaxy) -> void:
+	for route in galaxy.trade_routes:
+		if not route.active:
+			continue
+		if route.turns_unprofitable >= ROUTE_CANCEL_AFTER_UNPROFITABLE:
+			_cancel_route(route, galaxy)
+			print("Route #%d cancelled (unprofitable %d turns)" % [route.id, route.turns_unprofitable])
+			continue
+		# Cancel if seller or buyer no longer wants the deal
+		var seller := galaxy.get_planet(route.seller_planet_id)
+		var buyer := galaxy.get_planet(route.buyer_planet_id)
+		if not seller or not buyer:
+			_cancel_route(route, galaxy)
+			continue
+		# Check if seller still has sell orders for this item
+		var seller_still_selling := false
+		if seller.turn_plan:
+			for order: TradeOrder in seller.turn_plan.sell_orders:
+				if order.item_id == route.item_id:
+					seller_still_selling = true
+					break
+		# Check if buyer still has buy orders for this item
+		var buyer_still_buying := false
+		if buyer.turn_plan:
+			for order: TradeOrder in buyer.turn_plan.buy_orders:
+				if order.item_id == route.item_id:
+					buyer_still_buying = true
+					break
+		if not seller_still_selling and not buyer_still_buying and route.turns_active >= 3:
+			_cancel_route(route, galaxy)
+			print("Route #%d cancelled (no longer wanted)" % route.id)
+
+## Get all active routes passing through a planet.
+static func get_routes_through(galaxy: Galaxy, planet_id: int) -> Array:
+	var result: Array = []
+	for route in galaxy.trade_routes:
+		if route.active and planet_id in route.path:
+			result.append(route)
+	return result
+
+# --- Helpers ---
+
+static func _cancel_route(route: TradeRoute, galaxy: Galaxy) -> void:
+	route.active = false
+	# Release all reserved cargo back to planets
+	for pid in route.cargo_in_transit:
+		var amount: float = route.cargo_in_transit[pid]
+		if amount >= 0.1:
+			var planet := galaxy.get_planet(pid)
+			if planet:
+				_unreserve(planet, route.item_id, amount)
+	route.cargo_in_transit.clear()
+
+static func _reserve(planet: Planet, item_id: StringName, amount: float) -> void:
+	planet.route_reserved[item_id] = planet.route_reserved.get(item_id, 0.0) + amount
+
+static func _unreserve(planet: Planet, item_id: StringName, amount: float) -> void:
+	var current: float = planet.route_reserved.get(item_id, 0.0)
+	var new_val: float = maxf(0.0, current - amount)
+	if new_val < 0.1:
+		planet.route_reserved.erase(item_id)
+	else:
+		planet.route_reserved[item_id] = new_val
+
+static func _count_planet_routes(galaxy: Galaxy, planet_id: int) -> int:
+	var count := 0
+	for route in galaxy.trade_routes:
+		if route.active and (route.seller_planet_id == planet_id or route.buyer_planet_id == planet_id):
+			count += 1
+	return count
+
+static func _has_route_for(galaxy: Galaxy, planet_id: int, item_id: StringName, is_buyer: bool) -> bool:
+	for route in galaxy.trade_routes:
+		if not route.active or route.item_id != item_id:
+			continue
+		if is_buyer and route.buyer_planet_id == planet_id:
+			return true
+		if not is_buyer and route.seller_planet_id == planet_id:
+			return true
+	return false
+
+static func _path_names(path: Array, galaxy: Galaxy) -> String:
+	var names: Array[String] = []
+	for pid in path:
+		var p := galaxy.get_planet(pid)
+		names.append(p.planet_name if p else str(pid))
+	return " → ".join(names)

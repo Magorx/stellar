@@ -20,6 +20,10 @@ static func get_sell_price(planet: Planet, item_id: StringName, salesman: Salesm
 
 ## Market price on a planet, factoring supply/demand and laws.
 static func _get_market_price(planet: Planet, item_id: StringName) -> float:
+	# Governor price override
+	if planet.manual_pricing_enabled and planet.price_overrides.has(item_id):
+		return maxf(snapped(float(planet.price_overrides[item_id]), 0.1), 0.1)
+
 	if not GameData.items.has(item_id):
 		return 0.0
 	var item_def: ItemDef = GameData.items[item_id]

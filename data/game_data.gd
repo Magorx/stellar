@@ -54,7 +54,7 @@ static func _register_converters() -> void:
 
 	_converter(&"ore_refinery", "Ore Refinery",
 		{&"ore": 4.0, &"gold": 1.0},
-		{&"refined_metal": 2.0},
+		{&"refined_metal": 4.0},
 		{&"cogs": 10.0, &"machinery": 10.0, &"gold": 30.0})
 
 	_converter(&"cog_factory", "Cog Factory",

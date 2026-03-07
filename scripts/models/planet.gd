@@ -20,6 +20,13 @@ var civ_wishes: Array[Dictionary] = []  # [{wish_id: StringName, amount_per_pop:
 var satisfaction: float = 1.0  # cached for UI (0.0-1.0)
 var converter_bonuses: Dictionary = {}  # accumulator reset each turn {max_pop: float, tax_bonus: float}
 
+# Governor system
+var turn_plan  # PlanetGovernor.TurnPlan — set each turn during Planning phase
+var manual_pricing_enabled: bool = false
+var price_overrides: Dictionary = {}  # item_id -> float (governor-set prices)
+var favour: Dictionary = {}  # planet_id -> float (gained by relaying for free)
+var route_reserved: Dictionary = {}  # item_id -> float (earmarked for trade routes)
+
 func _init() -> void:
 	inventory = Inventory.new()
 	inventory.capacity = -1.0  # unlimited for planets

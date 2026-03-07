@@ -2,13 +2,47 @@ class_name NotificationLog
 extends PanelContainer
 
 const DIM_COLOR := Color(0.4, 0.6, 0.55, 0.5)
+const HEADER_COLOR := Color(0.4, 0.95, 0.75, 1.0)
 const SURGE_COLOR := Color(1.0, 0.6, 0.2, 0.9)
 const DROP_COLOR := Color(0.3, 0.7, 1.0, 0.9)
 const INFO_COLOR := Color(0.5, 0.9, 0.7, 0.9)
 const ROW_HEIGHT := 22
 
-var _vbox: VBoxContainer
-var _scroll: SnappingScroll
+const RESOURCE_COLORS: Dictionary = {
+	&"gold": Color(1.0, 0.85, 0.2),
+	&"ore": Color(0.65, 0.45, 0.25),
+	&"refined_metal": Color(0.75, 0.78, 0.82),
+	&"cogs": Color(1.0, 0.6, 0.15),
+	&"machinery": Color(0.3, 0.55, 1.0),
+	&"crops": Color(0.3, 0.85, 0.3),
+	&"food": Color(1.0, 0.3, 0.3),
+	&"clones": Color(0.7, 0.3, 1.0),
+	&"organs": Color(1.0, 0.5, 0.7),
+	&"electronics": Color(0.2, 0.9, 0.9),
+}
+
+# Tab state
+var _current_tab: int = 0  # 0=LOG, 1=GRAPHS
+var _tab_bar: HBoxContainer
+
+# LOG tab
+var _log_container: VBoxContainer
+var _log_scroll: SnappingScroll
+var _log_vbox: VBoxContainer
+
+# GRAPHS tab
+var _graph_container: VBoxContainer
+var _scope_button: Button  # toggles Planet / Global
+var _is_global: bool = false
+var _check_grid: GridContainer
+var _checkboxes: Dictionary = {}  # item_id -> CheckBox
+var _graph_canvas: Control
+var _selected_items: Dictionary = {}  # item_id -> bool
+var _checkboxes_built: bool = false
+
+# Context from game manager
+var _planet: Planet
+var _galaxy: Galaxy
 
 func _ready() -> void:
 	var style := StyleBoxFlat.new()
@@ -35,21 +69,317 @@ func _ready() -> void:
 	header.add_theme_font_size_override("font_size", 11)
 	outer.add_child(header)
 
+	# Tab bar
+	_tab_bar = HBoxContainer.new()
+	_tab_bar.add_theme_constant_override("separation", 2)
+	outer.add_child(_tab_bar)
+
 	var sep := HSeparator.new()
 	sep.add_theme_stylebox_override("separator", StyleBoxLine.new())
 	outer.add_child(sep)
 
-	_scroll = SnappingScroll.new(ROW_HEIGHT, 8)
-	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	outer.add_child(_scroll)
+	# LOG tab content
+	_log_container = VBoxContainer.new()
+	_log_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(_log_container)
 
-	_vbox = VBoxContainer.new()
-	_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_vbox.add_theme_constant_override("separation", 0)
-	_scroll.add_child(_vbox)
+	_log_scroll = SnappingScroll.new(ROW_HEIGHT, 8)
+	_log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_log_container.add_child(_log_scroll)
+
+	_log_vbox = VBoxContainer.new()
+	_log_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_log_vbox.add_theme_constant_override("separation", 0)
+	_log_scroll.add_child(_log_vbox)
+
+	# GRAPHS tab content
+	_graph_container = VBoxContainer.new()
+	_graph_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_graph_container.visible = false
+	outer.add_child(_graph_container)
+
+	_build_graph_controls()
+
+	_refresh_tab_bar()
+
+func _build_graph_controls() -> void:
+	# Scope toggle
+	var scope_row := HBoxContainer.new()
+	scope_row.add_theme_constant_override("separation", 4)
+	_graph_container.add_child(scope_row)
+
+	var scope_label := Label.new()
+	scope_label.text = "Scope:"
+	scope_label.add_theme_color_override("font_color", DIM_COLOR)
+	scope_label.add_theme_font_size_override("font_size", 10)
+	scope_row.add_child(scope_label)
+
+	_scope_button = Button.new()
+	_scope_button.text = "Planet"
+	_scope_button.add_theme_font_size_override("font_size", 10)
+	_scope_button.pressed.connect(_toggle_scope)
+	_style_small_button(_scope_button)
+	scope_row.add_child(_scope_button)
+
+	# Resource checkboxes (built lazily after GameData is loaded)
+	_check_grid = GridContainer.new()
+	_check_grid.columns = 2
+	_check_grid.add_theme_constant_override("h_separation", 2)
+	_check_grid.add_theme_constant_override("v_separation", 0)
+	_graph_container.add_child(_check_grid)
+
+	# Graph canvas
+	_graph_canvas = Control.new()
+	_graph_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_graph_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_graph_canvas.custom_minimum_size = Vector2(0, 120)
+	_graph_canvas.draw.connect(_draw_graph)
+	_graph_container.add_child(_graph_canvas)
+
+func _toggle_scope() -> void:
+	_is_global = not _is_global
+	_scope_button.text = "Global" if _is_global else "Planet"
+	_graph_canvas.queue_redraw()
+
+func update_context(planet: Planet, galaxy: Galaxy) -> void:
+	_planet = planet
+	_galaxy = galaxy
+	_ensure_checkboxes()
+	if _current_tab == 1:
+		_graph_canvas.queue_redraw()
+
+func _ensure_checkboxes() -> void:
+	if _checkboxes_built or GameData.items.is_empty():
+		return
+	_checkboxes_built = true
+	for item_id: StringName in GameData.items:
+		var cb := CheckBox.new()
+		cb.text = GameData.items[item_id].name
+		cb.add_theme_font_size_override("font_size", 9)
+		var color: Color = RESOURCE_COLORS.get(item_id, Color.WHITE)
+		cb.add_theme_color_override("font_color", color)
+		var iid := item_id  # capture for lambda
+		cb.toggled.connect(func(on: bool) -> void:
+			_selected_items[iid] = on
+			_graph_canvas.queue_redraw()
+		)
+		_check_grid.add_child(cb)
+		_checkboxes[item_id] = cb
+		_selected_items[item_id] = false
+
+# ---- Tab switching ----
+
+func _refresh_tab_bar() -> void:
+	for child in _tab_bar.get_children():
+		child.queue_free()
+	var names := ["LOG", "GRAPHS"]
+	for i in names.size():
+		var btn := Button.new()
+		btn.text = names[i]
+		btn.add_theme_font_size_override("font_size", 11)
+		var idx := i
+		btn.pressed.connect(func() -> void: _select_tab(idx))
+		_style_tab_button(btn, i == _current_tab)
+		_tab_bar.add_child(btn)
+
+func _select_tab(idx: int) -> void:
+	_current_tab = idx
+	_log_container.visible = idx == 0
+	_graph_container.visible = idx == 1
+	_refresh_tab_bar()
+	if idx == 1:
+		_graph_canvas.queue_redraw()
+
+func _style_tab_button(btn: Button, active: bool) -> void:
+	var style := StyleBoxFlat.new()
+	style.set_content_margin_all(4)
+	style.set_border_width_all(1)
+	if active:
+		style.bg_color = Color(0.08, 0.25, 0.18, 0.9)
+		style.border_color = Color(0.1, 0.6, 0.5, 0.6)
+		btn.add_theme_color_override("font_color", HEADER_COLOR)
+	else:
+		style.bg_color = Color(0.03, 0.08, 0.06, 0.6)
+		style.border_color = Color(0.1, 0.3, 0.25, 0.3)
+		btn.add_theme_color_override("font_color", DIM_COLOR)
+	btn.add_theme_stylebox_override("normal", style)
+	var hover := style.duplicate()
+	hover.bg_color = Color(0.1, 0.3, 0.22, 0.9)
+	btn.add_theme_stylebox_override("hover", hover)
+
+func _style_small_button(btn: Button) -> void:
+	var style := StyleBoxFlat.new()
+	style.set_content_margin_all(3)
+	style.bg_color = Color(0.05, 0.12, 0.1, 0.8)
+	style.set_border_width_all(1)
+	style.border_color = Color(0.1, 0.4, 0.35, 0.4)
+	btn.add_theme_stylebox_override("normal", style)
+	btn.add_theme_color_override("font_color", HEADER_COLOR)
+	var hover := style.duplicate()
+	hover.bg_color = Color(0.1, 0.25, 0.2, 0.9)
+	btn.add_theme_stylebox_override("hover", hover)
+
+# ---- Graph drawing ----
+
+func _draw_graph() -> void:
+	var canvas := _graph_canvas
+	var rect := canvas.get_rect()
+	var margin_left := 40.0
+	var margin_bottom := 18.0
+	var margin_top := 4.0
+	var margin_right := 4.0
+
+	# Gather data
+	var history: Dictionary = DebugLog.get_inventory_history()
+	if history.is_empty():
+		return
+
+	var turns: Array = history.keys()
+	turns.sort()
+	if turns.size() < 2:
+		return
+
+	# Determine which items to plot
+	var active_items: Array[StringName] = []
+	for item_id: StringName in _selected_items:
+		if _selected_items[item_id]:
+			active_items.append(item_id)
+	if active_items.is_empty():
+		canvas.draw_string(ThemeDB.fallback_font, Vector2(margin_left + 4, margin_top + 14), "Select resources to plot", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, DIM_COLOR)
+		return
+
+	# Check if gold has its own axis
+	var gold_selected: bool = &"gold" in active_items
+	var other_items: Array[StringName] = []
+	for item_id: StringName in active_items:
+		if item_id != &"gold":
+			other_items.append(item_id)
+	var dual_axis: bool = gold_selected and not other_items.is_empty()
+
+	if dual_axis:
+		margin_right = 40.0
+
+	var plot_w := rect.size.x - margin_left - margin_right
+	var plot_h := rect.size.y - margin_top - margin_bottom
+
+	if plot_w < 10 or plot_h < 10:
+		return
+
+	# Build series: item_id -> Array[float] (one value per turn)
+	var series: Dictionary = {}  # item_id -> Array[float]
+	var max_gold := 0.01
+	var max_other := 0.01
+	for item_id: StringName in active_items:
+		var values: Array[float] = []
+		for turn in turns:
+			var turn_data: Dictionary = history[turn]
+			var val := 0.0
+			if _is_global:
+				for planet_id in turn_data:
+					var inv: Dictionary = turn_data[planet_id]
+					val += inv.get(item_id, 0.0)
+			else:
+				if _planet and turn_data.has(_planet.id):
+					var inv: Dictionary = turn_data[_planet.id]
+					val = inv.get(item_id, 0.0)
+			values.append(val)
+			if dual_axis:
+				if item_id == &"gold":
+					if val > max_gold:
+						max_gold = val
+				else:
+					if val > max_other:
+						max_other = val
+			else:
+				if item_id == &"gold":
+					if val > max_gold:
+						max_gold = val
+				if val > max_other:
+					max_other = val
+		series[item_id] = values
+
+	# Compute axis maximums
+	var max_left: float
+	var max_right: float
+	if dual_axis:
+		max_left = _nice_ceil(max_other)
+		max_right = _nice_ceil(max_gold)
+	else:
+		# Single axis — use whichever is relevant
+		if gold_selected and other_items.is_empty():
+			max_left = _nice_ceil(max_gold)
+		else:
+			max_left = _nice_ceil(max_other)
+		max_right = max_left
+
+	var turn_min: int = turns[0]
+	var turn_max: int = turns[turns.size() - 1]
+
+	# Draw axes
+	var axis_color := Color(0.2, 0.4, 0.35, 0.5)
+	var gold_axis_color := Color(1.0, 0.85, 0.2, 0.35)
+	var font := ThemeDB.fallback_font
+	canvas.draw_line(Vector2(margin_left, margin_top), Vector2(margin_left, margin_top + plot_h), axis_color)
+	canvas.draw_line(Vector2(margin_left, margin_top + plot_h), Vector2(margin_left + plot_w, margin_top + plot_h), axis_color)
+	if dual_axis:
+		canvas.draw_line(Vector2(margin_left + plot_w, margin_top), Vector2(margin_left + plot_w, margin_top + plot_h), gold_axis_color)
+
+	# Left Y axis labels
+	for i in 5:
+		var frac := float(i) / 4.0
+		var y_pos := margin_top + plot_h * (1.0 - frac)
+		var val := max_left * frac
+		canvas.draw_string(font, Vector2(2, y_pos + 4), "%.0f" % val, HORIZONTAL_ALIGNMENT_LEFT, margin_left - 4, 8, DIM_COLOR)
+		if i > 0 and i < 4:
+			canvas.draw_line(Vector2(margin_left, y_pos), Vector2(margin_left + plot_w, y_pos), Color(0.15, 0.3, 0.25, 0.25))
+
+	# Right Y axis labels (gold, with $ suffix)
+	if dual_axis:
+		for i in 5:
+			var frac := float(i) / 4.0
+			var y_pos := margin_top + plot_h * (1.0 - frac)
+			var val := max_right * frac
+			canvas.draw_string(font, Vector2(margin_left + plot_w + 4, y_pos + 4), "%.0f$" % val, HORIZONTAL_ALIGNMENT_LEFT, margin_right - 6, 8, gold_axis_color)
+
+	# X axis labels (first and last turn)
+	canvas.draw_string(font, Vector2(margin_left, margin_top + plot_h + 14), "T%d" % turn_min, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, DIM_COLOR)
+	canvas.draw_string(font, Vector2(margin_left + plot_w - 20, margin_top + plot_h + 14), "T%d" % turn_max, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, DIM_COLOR)
+
+	# Draw lines
+	for item_id: StringName in series:
+		var values: Array[float] = series[item_id]
+		var color: Color = RESOURCE_COLORS.get(item_id, Color.WHITE)
+		var use_max: float
+		if dual_axis and item_id == &"gold":
+			use_max = max_right
+		else:
+			use_max = max_left
+		var points: PackedVector2Array = PackedVector2Array()
+		for i in values.size():
+			var x := margin_left + (float(i) / float(values.size() - 1)) * plot_w
+			var y := margin_top + plot_h * (1.0 - values[i] / use_max)
+			points.append(Vector2(x, y))
+		if points.size() >= 2:
+			canvas.draw_polyline(points, color, 1.5, true)
+
+func _nice_ceil(val: float) -> float:
+	if val <= 0:
+		return 1.0
+	var magnitude := pow(10, floor(log(val) / log(10)))
+	var normalized := val / magnitude
+	if normalized <= 1.0:
+		return magnitude
+	elif normalized <= 2.0:
+		return 2.0 * magnitude
+	elif normalized <= 5.0:
+		return 5.0 * magnitude
+	else:
+		return 10.0 * magnitude
+
+# ---- LOG tab public API (unchanged) ----
 
 func clear_log() -> void:
-	for child in _vbox.get_children():
+	for child in _log_vbox.get_children():
 		child.queue_free()
 
 func add_notification(text: String, turn: int = -1, color: Color = INFO_COLOR) -> void:
@@ -67,11 +397,11 @@ func add_notification(text: String, turn: int = -1, color: Color = INFO_COLOR) -
 	var color_hex := color.to_html(false)
 	lbl.text = "%s[color=#%s]%s[/color]" % [turn_tag, color_hex, text]
 
-	_vbox.add_child(lbl)
+	_log_vbox.add_child(lbl)
 
 	# Auto-scroll to bottom
 	await get_tree().process_frame
-	_scroll.scroll_vertical = int(_scroll.get_v_scroll_bar().max_value)
+	_log_scroll.scroll_vertical = int(_log_scroll.get_v_scroll_bar().max_value)
 
 func add_surge(text: String, turn: int) -> void:
 	add_notification(text, turn, SURGE_COLOR)

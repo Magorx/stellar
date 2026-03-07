@@ -58,9 +58,9 @@ func _return_to_menu() -> void:
 	start_screen.set_continue_visible(SaveManager.has_save())
 	start_screen.visible = true
 
-func _on_new_game() -> void:
+func _on_new_game(pre_sim_turns: int = 0) -> void:
 	SaveManager.delete_save()
-	start_new_game()
+	start_new_game(pre_sim_turns)
 	if start_screen:
 		start_screen.visible = false
 	_set_game_ui_visible(true)
@@ -79,10 +79,16 @@ func _on_continue() -> void:
 	_refresh_ui()
 	_print_state("=== GAME LOADED (Turn %d) ===" % galaxy.current_turn)
 
-func start_new_game() -> void:
+func start_new_game(pre_sim_turns: int = 0) -> void:
 	galaxy = GalaxyGenerator.generate()
 	player = Player.new()
 	player.inventory.add(&"gold", 15.0)
+
+	# Run silent pre-simulation turns before placing the player
+	for i in pre_sim_turns:
+		TurnManager.execute_turn(galaxy)
+		for planet: Planet in galaxy.get_all_planets():
+			DebugLog.record_inventory(planet.id, planet.inventory._items)
 
 	var first_planet: Planet = galaxy.get_all_planets()[0]
 	player.current_planet_id = first_planet.id
@@ -91,13 +97,15 @@ func start_new_game() -> void:
 		notification_log.clear_log()
 	_setup_ui()
 	_refresh_ui()
-	_print_state("=== GAME START ===")
+	_print_state("=== GAME START (after %d pre-sim turns) ===" % pre_sim_turns)
 
 func _setup_ui() -> void:
 	if galaxy_map:
 		galaxy_map.setup(galaxy, player.current_planet_id)
 		if not galaxy_map.planet_clicked.is_connected(_on_map_planet_clicked):
 			galaxy_map.planet_clicked.connect(_on_map_planet_clicked)
+		if not galaxy_map.planet_inspected.is_connected(_on_map_planet_inspected):
+			galaxy_map.planet_inspected.connect(_on_map_planet_inspected)
 		if not galaxy_map.travel_finished.is_connected(_on_travel_finished):
 			galaxy_map.travel_finished.connect(_on_travel_finished)
 	if hud and not hud.end_turn_pressed.is_connected(_on_end_turn):
@@ -109,13 +117,15 @@ func _setup_ui() -> void:
 			planet_panel.item_sell_requested.connect(_on_sell_requested)
 	if trade_dialog and not trade_dialog.trade_confirmed.is_connected(_on_trade_confirmed):
 		trade_dialog.trade_confirmed.connect(_on_trade_confirmed)
-	# Debug panel is read-only, no signal wiring needed
 
 ## Advance one full turn: Extraction → Production → Trade, then player acts.
 func advance_turn() -> void:
 	var old_prices := _snapshot_prices()
 
 	var turn := TurnManager.execute_turn(galaxy)
+	# Record inventory snapshots for graphing
+	for planet: Planet in galaxy.get_all_planets():
+		DebugLog.record_inventory(planet.id, planet.inventory._items)
 	turn_started.emit(turn)
 
 	if turn_overlay:
@@ -180,6 +190,14 @@ func _finish_move(planet_id: int) -> void:
 	if galaxy_map:
 		galaxy_map.update_player_position(planet_id)
 	advance_turn()
+
+func _on_map_planet_inspected(planet_id: int) -> void:
+	var planet := galaxy.get_planet(planet_id)
+	if planet:
+		if debug_panel:
+			debug_panel.update_panel(planet, galaxy)
+		if notification_log:
+			notification_log.update_context(planet, galaxy)
 
 func _on_map_planet_clicked(planet_id: int) -> void:
 	if _moving:
@@ -255,6 +273,8 @@ func _refresh_ui() -> void:
 		player_panel.update_panel(player)
 	if debug_panel:
 		debug_panel.update_panel(get_current_planet(), galaxy)
+	if notification_log:
+		notification_log.update_context(get_current_planet(), galaxy)
 
 func _snapshot_prices() -> Dictionary:
 	var snapshot := {}

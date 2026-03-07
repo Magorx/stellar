@@ -1,8 +1,6 @@
 class_name ConverterRunner
 extends RefCounted
 
-const GENERATOR_STOCK_CAP := 25.0  # Don't produce if output stock >= this
-
 # Consumer converters apply bonuses instead of producing gold
 const CONSUMER_BONUSES := {
 	&"population_center": {"max_pop": 5.0},
@@ -11,24 +9,21 @@ const CONSUMER_BONUSES := {
 	&"luxury_market": {"tax_bonus": 0.15},
 }
 
-## Run all generators (zero-input converters) on a planet once.
-## Throttled: skip if output stock is already high.
-static func run_extraction(planet: Planet) -> void:
-	for converter in planet.get_generators():
-		# Throttle: don't produce into a glut
-		var throttled := false
-		for item_id: StringName in converter.outputs:
-			if planet.inventory.get_amount(item_id) >= GENERATOR_STOCK_CAP:
-				throttled = true
-				break
-		if not throttled:
-			if _run_once(planet, converter):
-				DebugLog.record_converter(planet.id, converter.name, converter.inputs.duplicate(), converter.outputs.duplicate(), false, {})
+## Run extraction for converters specified by the governor plan.
+static func run_extraction(planet: Planet, extraction_ids: Array[StringName]) -> void:
+	for conv_id: StringName in extraction_ids:
+		if not GameData.converters.has(conv_id):
+			continue
+		var converter: ConverterDef = GameData.converters[conv_id]
+		if _run_once(planet, converter):
+			DebugLog.record_converter(planet.id, converter.name, converter.inputs.duplicate(), converter.outputs.duplicate(), false, {})
 
-## Run all non-generator converters on a planet once (if inputs available).
-## Consumer converters accumulate bonuses on Planet instead of producing gold.
-static func run_production(planet: Planet) -> void:
-	for converter in planet.get_producers():
+## Run production for converters specified by the governor plan (ordered by profit).
+static func run_production(planet: Planet, production_ids: Array[StringName]) -> void:
+	for conv_id: StringName in production_ids:
+		if not GameData.converters.has(conv_id):
+			continue
+		var converter: ConverterDef = GameData.converters[conv_id]
 		if CONSUMER_BONUSES.has(converter.id):
 			_run_consumer(planet, converter)
 		else:
