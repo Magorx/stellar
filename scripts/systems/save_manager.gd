@@ -8,7 +8,7 @@ static func has_save() -> bool:
 
 static func save_game(galaxy: Galaxy, player: Player) -> void:
 	var data := {
-		"version": 1,
+		"version": 2,
 		"turn": galaxy.current_turn,
 		"planets": _serialize_planets(galaxy),
 		"player": _serialize_player(player),
@@ -53,6 +53,8 @@ static func _serialize_planets(galaxy: Galaxy) -> Array:
 			"converter_ids": Array(planet.converter_ids),
 			"adjacent_ids": Array(planet.adjacent_ids),
 			"laws": planet.laws.duplicate(true),
+			"price_offsets": planet.price_offsets.duplicate(),
+			"active_events": planet.active_events.duplicate(true),
 		})
 	return result
 
@@ -72,6 +74,7 @@ static func _serialize_player(player: Player) -> Dictionary:
 			"tier_name": player.salesman.tier_name,
 			"tier": player.salesman.tier,
 		},
+		"cost_basis": player.cost_basis.duplicate(),
 	}
 
 static func _serialize_inventory(inv: Inventory) -> Dictionary:
@@ -94,6 +97,22 @@ static func _deserialize_galaxy(data: Dictionary) -> Galaxy:
 		for aid in pd["adjacent_ids"]:
 			planet.adjacent_ids.append(int(aid))
 		planet.laws = pd.get("laws", {})
+		# Restore price offsets (generate defaults for old saves)
+		var offsets: Dictionary = pd.get("price_offsets", {})
+		for item_id_str: String in offsets:
+			planet.price_offsets[StringName(item_id_str)] = float(offsets[item_id_str])
+		if planet.price_offsets.is_empty():
+			for item_id: StringName in GameData.items:
+				planet.price_offsets[item_id] = randf_range(0.85, 1.15)
+		# Restore active events
+		var events: Array = pd.get("active_events", [])
+		for evt: Dictionary in events:
+			var restored := {}
+			restored["type"] = StringName(evt.get("type", ""))
+			restored["item_id"] = StringName(evt.get("item_id", ""))
+			restored["turns_remaining"] = int(evt.get("turns_remaining", 0))
+			restored["magnitude"] = float(evt.get("magnitude", 0.0))
+			planet.active_events.append(restored)
 		galaxy.planets[planet.id] = planet
 	return galaxy
 
@@ -115,4 +134,8 @@ static func _deserialize_player(data: Dictionary) -> Player:
 	player.salesman.tier_name = sal_data["tier_name"]
 	player.salesman.tier = int(sal_data.get("tier", 0))
 	player.update_cargo_capacity()
+	# Restore cost basis
+	var basis: Dictionary = data.get("cost_basis", {})
+	for item_id_str: String in basis:
+		player.cost_basis[StringName(item_id_str)] = float(basis[item_id_str])
 	return player

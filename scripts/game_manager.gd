@@ -87,6 +87,8 @@ func start_new_game() -> void:
 	var first_planet: Planet = galaxy.get_all_planets()[0]
 	player.current_planet_id = first_planet.id
 
+	if notification_log:
+		notification_log.clear_log()
 	_setup_ui()
 	_refresh_ui()
 	_print_state("=== GAME START ===")
@@ -124,6 +126,10 @@ func advance_turn() -> void:
 		await turn_overlay.show_turn(turn)
 
 	turn_ended.emit(turn)
+	# Show random event notifications
+	if notification_log:
+		for msg: String in galaxy.last_event_messages:
+			notification_log.add_notification(msg, turn)
 	_check_price_changes(old_prices)
 	_refresh_ui()
 	_print_state("Turn %d" % turn)

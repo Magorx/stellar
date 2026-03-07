@@ -48,6 +48,10 @@ func _ready() -> void:
 	_vbox.add_theme_constant_override("separation", 2)
 	_scroll.add_child(_vbox)
 
+func clear_log() -> void:
+	for child in _vbox.get_children():
+		child.queue_free()
+
 func add_notification(text: String, turn: int = -1, color: Color = INFO_COLOR) -> void:
 	var lbl := RichTextLabel.new()
 	lbl.bbcode_enabled = true

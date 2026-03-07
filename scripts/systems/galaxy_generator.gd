@@ -17,28 +17,32 @@ const SUFFIXES := ["thos", "prime", "ium", "ara", "onis", "ux", "ion",
 # Planet archetypes: define what converters and starting resources each type gets
 const ARCHETYPES := {
 	"mining": {
-		"converters": [&"mine"],
+		"converters": [&"mine", &"construction_yard"],
 		"stock": {&"ore": 15.0, &"gold": 5.0, &"cogs": 3.0}
 	},
 	"farming": {
-		"converters": [&"farm"],
-		"stock": {&"crops": 12.0, &"gold": 5.0, &"cogs": 2.0}
+		"converters": [&"farm", &"population_center"],
+		"stock": {&"crops": 12.0, &"gold": 5.0, &"cogs": 2.0, &"food": 3.0, &"electronics": 2.0}
 	},
 	"industrial": {
-		"converters": [&"ore_refinery", &"cog_factory"],
-		"stock": {&"ore": 8.0, &"refined_metal": 4.0, &"gold": 10.0, &"cogs": 5.0}
+		"converters": [&"ore_refinery", &"cog_factory", &"military_base"],
+		"stock": {&"ore": 8.0, &"refined_metal": 4.0, &"gold": 10.0, &"cogs": 5.0, &"machinery": 3.0}
 	},
 	"high_tech": {
-		"converters": [&"machine_works", &"electronics_lab"],
-		"stock": {&"cogs": 8.0, &"refined_metal": 5.0, &"machinery": 3.0, &"gold": 15.0}
+		"converters": [&"machine_works", &"electronics_lab", &"population_center"],
+		"stock": {&"cogs": 8.0, &"refined_metal": 5.0, &"machinery": 3.0, &"gold": 15.0, &"food": 3.0, &"electronics": 2.0}
 	},
 	"agri_processing": {
-		"converters": [&"farm", &"food_processor"],
-		"stock": {&"crops": 10.0, &"food": 3.0, &"gold": 8.0}
+		"converters": [&"farm", &"food_processor", &"population_center"],
+		"stock": {&"crops": 10.0, &"food": 3.0, &"gold": 8.0, &"electronics": 2.0}
 	},
 	"black_market": {
-		"converters": [&"clone_vat"],
-		"stock": {&"organs": 6.0, &"clones": 2.0, &"gold": 20.0}
+		"converters": [&"clone_vat", &"luxury_market"],
+		"stock": {&"organs": 6.0, &"clones": 2.0, &"gold": 20.0, &"food": 2.0}
+	},
+	"metropolis": {
+		"converters": [&"population_center", &"luxury_market", &"construction_yard"],
+		"stock": {&"food": 8.0, &"electronics": 5.0, &"clones": 2.0, &"cogs": 5.0, &"refined_metal": 3.0, &"gold": 25.0}
 	},
 }
 
@@ -67,6 +71,10 @@ static func generate(rng: RandomNumberGenerator = null) -> Galaxy:
 			planet.converter_ids.append(cid)
 		for item_id: StringName in arch["stock"]:
 			planet.inventory.add(item_id, arch["stock"][item_id])
+
+		# Per-planet price personality: each item gets a persistent offset
+		for item_id: StringName in GameData.items:
+			planet.price_offsets[item_id] = rng.randf_range(0.85, 1.15)
 
 		galaxy.planets[i] = planet
 

@@ -8,6 +8,9 @@ var inventory: Inventory
 var converter_ids: Array[StringName] = []  # references into GameData.converters
 var adjacent_ids: Array[int] = []          # planet ids
 var laws: Dictionary = {}  # item_id -> {price_mod: float, legal_override: Variant(bool/null)}
+var price_offsets: Dictionary = {}  # item_id -> float (persistent per-planet price personality, ~0.85-1.15)
+var price_noise: Dictionary = {}   # item_id -> float (per-turn random fluctuation, ~0.92-1.08)
+var active_events: Array[Dictionary] = []  # [{type, item_id, turns_remaining, magnitude, description}]
 
 func _init() -> void:
 	inventory = Inventory.new()

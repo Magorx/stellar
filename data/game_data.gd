@@ -80,6 +80,27 @@ static func _register_converters() -> void:
 		{&"clones": 1.0},
 		{&"machinery": 20.0, &"gold": 100.0})
 
+	# Consumers (items -> gold sinks, creating demand)
+	_converter(&"population_center", "Population Center",
+		{&"food": 1.0, &"electronics": 0.5},
+		{&"gold": 3.0},
+		{&"machinery": 5.0, &"gold": 20.0})
+
+	_converter(&"military_base", "Military Base",
+		{&"machinery": 1.0, &"refined_metal": 0.5},
+		{&"gold": 4.0},
+		{&"machinery": 10.0, &"gold": 40.0})
+
+	_converter(&"luxury_market", "Luxury Market",
+		{&"clones": 1.0, &"food": 0.5},
+		{&"gold": 10.0},
+		{&"machinery": 15.0, &"gold": 60.0})
+
+	_converter(&"construction_yard", "Construction Yard",
+		{&"cogs": 2.0, &"refined_metal": 1.0},
+		{&"gold": 3.0},
+		{&"machinery": 8.0, &"gold": 30.0})
+
 static func _converter(id: StringName, conv_name: String, inputs: Dictionary, outputs: Dictionary, cost: Dictionary) -> void:
 	var d := ConverterDef.new()
 	d.id = id

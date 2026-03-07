@@ -33,7 +33,13 @@ static func _get_market_price(planet: Planet, item_id: StringName) -> float:
 	# Law modifier
 	var law_mod := planet.get_price_law_modifier(item_id)
 
-	return max(snapped(base_price * demand_factor * law_mod, 0.1), 0.1)
+	# Per-planet price personality (set at galaxy generation)
+	var offset: float = planet.price_offsets.get(item_id, 1.0)
+
+	# Per-turn random noise
+	var noise: float = planet.price_noise.get(item_id, 1.0)
+
+	return max(snapped(base_price * demand_factor * law_mod * offset * noise, 0.1), 0.1)
 
 ## Get the market price without player modifiers (for planet-to-planet trade).
 static func get_market_price(planet: Planet, item_id: StringName) -> float:

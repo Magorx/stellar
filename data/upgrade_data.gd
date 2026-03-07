@@ -7,7 +7,7 @@ static var ship_tiers: Array[Dictionary] = [
 	{
 		"tier": 0,
 		"name": "Basic Shuttle",
-		"cargo_capacity": 20.0,
+		"cargo_capacity": 40.0,
 		"speed": 1.0,
 		"cost_gold": 0.0,
 		"cost_items": {},
@@ -15,7 +15,7 @@ static var ship_tiers: Array[Dictionary] = [
 	{
 		"tier": 1,
 		"name": "Cargo Freighter",
-		"cargo_capacity": 30.0,
+		"cargo_capacity": 50.0,
 		"speed": 1.0,
 		"cost_gold": 25.0,
 		"cost_items": {&"refined_metal": 5.0, &"cogs": 3.0},
@@ -23,7 +23,7 @@ static var ship_tiers: Array[Dictionary] = [
 	{
 		"tier": 2,
 		"name": "Heavy Hauler",
-		"cargo_capacity": 45.0,
+		"cargo_capacity": 65.0,
 		"speed": 1.0,
 		"cost_gold": 60.0,
 		"cost_items": {&"refined_metal": 10.0, &"machinery": 3.0},
@@ -31,7 +31,7 @@ static var ship_tiers: Array[Dictionary] = [
 	{
 		"tier": 3,
 		"name": "Star Barge",
-		"cargo_capacity": 65.0,
+		"cargo_capacity": 85.0,
 		"speed": 1.0,
 		"cost_gold": 120.0,
 		"cost_items": {&"machinery": 8.0, &"electronics": 5.0},

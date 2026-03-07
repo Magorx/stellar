@@ -125,6 +125,13 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 			sell_col = PROFIT_COLOR if sell_price > item_def.standard_price else LOSS_COLOR if sell_price < item_def.standard_price * 0.5 else TEXT_COLOR
 		var sell_btn := _add_button(row, "%.1f$" % sell_price, sell_col, 45)
 		sell_btn.pressed.connect(func(): item_sell_requested.emit(item_id))
+		# Underline sell price if player has this item
+		if player.inventory.get_amount(item_id) > 0.001:
+			var underline := StyleBoxFlat.new()
+			underline.bg_color = Color.TRANSPARENT
+			underline.border_color = sell_col
+			underline.border_width_bottom = 1
+			sell_btn.add_theme_stylebox_override("normal", underline)
 
 	# Converters
 	for child in _converters_container.get_children():

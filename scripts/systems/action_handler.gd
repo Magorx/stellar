@@ -32,7 +32,14 @@ static func buy(player: Player, galaxy: Galaxy, item_id: StringName, amount: flo
 	player.inventory.remove(&"gold", total)
 	planet.inventory.add(&"gold", total)
 	planet.inventory.remove(item_id, amount)
+
+	# Update cost basis (weighted average)
+	var old_amount := player.inventory.get_amount(item_id)
+	var old_basis: float = player.cost_basis.get(item_id, 0.0)
 	player.inventory.add(item_id, amount)
+	var new_total := old_amount + amount
+	if new_total > 0.001:
+		player.cost_basis[item_id] = snapped((old_basis * old_amount + unit_price * amount) / new_total, 0.1)
 
 	return [ActionResult.OK, total]
 
@@ -56,6 +63,9 @@ static func sell(player: Player, galaxy: Galaxy, item_id: StringName, amount: fl
 	var total: float = snapped(unit_price * amount, 0.1)
 
 	player.inventory.remove(item_id, amount)
+	# Clear cost basis if fully sold
+	if player.inventory.get_amount(item_id) < 0.001:
+		player.cost_basis.erase(item_id)
 	# Planet pays from its gold; if it doesn't have enough, player still gets full price
 	var planet_gold := planet.inventory.get_amount(&"gold")
 	planet.inventory.remove(&"gold", minf(total, planet_gold))

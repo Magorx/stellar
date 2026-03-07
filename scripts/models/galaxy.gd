@@ -3,6 +3,7 @@ extends RefCounted
 
 var planets: Dictionary = {}  # id -> Planet
 var current_turn: int = 0
+var last_event_messages: Array[String] = []  # populated by TurnManager each turn
 
 enum Phase { EXTRACTION, PRODUCTION, TRADE }
 

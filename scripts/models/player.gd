@@ -5,6 +5,7 @@ var inventory: Inventory
 var ship: ShipStats
 var salesman: SalesmanStats
 var current_planet_id: int = -1
+var cost_basis: Dictionary = {}  # item_id -> avg purchase price per ton
 
 func _init() -> void:
 	inventory = Inventory.new()

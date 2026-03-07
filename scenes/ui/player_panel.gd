@@ -86,8 +86,11 @@ func update_panel(player: Player) -> void:
 		name_lbl.add_theme_font_size_override("font_size", 12)
 		row.add_child(name_lbl)
 
+		var amt_text := "%.1ft" % amount
+		if item_id != &"gold" and player.cost_basis.has(item_id):
+			amt_text += "  @%.1f$" % player.cost_basis[item_id]
 		var amt_lbl := Label.new()
-		amt_lbl.text = "%.1ft" % amount
+		amt_lbl.text = amt_text
 		amt_lbl.add_theme_color_override("font_color", TEXT_COLOR)
 		amt_lbl.add_theme_font_size_override("font_size", 12)
 		row.add_child(amt_lbl)
