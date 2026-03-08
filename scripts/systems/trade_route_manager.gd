@@ -54,7 +54,7 @@ static func match_global_orders(galaxy: Galaxy) -> void:
 			# Find path (light buyers avoid dark intermediaries + known thieves)
 			var buyer_planet := galaxy.get_planet(buy.planet_id)
 			var seller_planet := galaxy.get_planet(sell.planet_id)
-			var avoid_dark := buyer_planet != null and ReputationSystem.is_light(buyer_planet)
+			var buyer_lightness: float = ReputationSystem.lightness(buyer_planet) if buyer_planet else 0.0
 			# Gather known thieves from both seller and buyer (with memory decay)
 			var thieves_to_avoid: Dictionary = {}
 			for p: Planet in [buyer_planet, seller_planet]:
@@ -64,7 +64,7 @@ static func match_global_orders(galaxy: Galaxy) -> void:
 					var theft_turn: int = p.known_thieves[thief_id]
 					if galaxy.current_turn - theft_turn <= THEFT_MEMORY_TURNS:
 						thieves_to_avoid[thief_id] = true
-			var path := find_path(galaxy, sell.planet_id, buy.planet_id, avoid_dark, thieves_to_avoid)
+			var path := find_path(galaxy, sell.planet_id, buy.planet_id, buyer_lightness, thieves_to_avoid)
 			if path.is_empty() or path.size() - 1 > ROUTE_MAX_HOPS:
 				continue
 
@@ -101,38 +101,58 @@ static func match_global_orders(galaxy: Galaxy) -> void:
 				str(route.path)])
 			break
 
-## BFS shortest path from from_id to to_id. Returns Array[int] of planet IDs.
-static func find_path(galaxy: Galaxy, from_id: int, to_id: int, avoid_dark: bool = false, avoid_ids: Dictionary = {}) -> Array[int]:
+## Dijkstra shortest path with reputation-weighted edges.
+## buyer_lightness: how much the buyer avoids dark intermediaries (0=don't care, 1=strongly avoid).
+## avoid_ids: known thieves to avoid (cost +100).
+static func find_path(galaxy: Galaxy, from_id: int, to_id: int, buyer_lightness: float = 0.0, avoid_ids: Dictionary = {}) -> Array[int]:
 	if from_id == to_id:
 		return [from_id]
-	var visited := {from_id: -1}  # planet_id -> parent_id
-	var queue: Array[int] = [from_id]
+	var dist: Dictionary = {from_id: 0.0}   # planet_id -> best cost
+	var parent: Dictionary = {from_id: -1}   # planet_id -> parent_id
+	# Simple priority queue as sorted array of [cost, planet_id]
+	var queue: Array = [[0.0, from_id]]
 	while not queue.is_empty():
-		var current: int = queue.pop_front()
+		var entry: Array = queue.pop_front()
+		var current_cost: float = entry[0]
+		var current: int = entry[1]
+		if current_cost > dist.get(current, INF):
+			continue
+		if current == to_id:
+			# Reconstruct path
+			var path: Array[int] = []
+			var node: int = to_id
+			while node != -1:
+				path.push_front(node)
+				node = parent[node]
+			return path
 		var planet := galaxy.get_planet(current)
 		if not planet:
 			continue
 		for adj_id: int in planet.adjacent_ids:
-			if visited.has(adj_id):
-				continue
-			# Skip dark intermediaries if avoid_dark (but allow destination)
-			if avoid_dark and adj_id != to_id:
-				var adj_planet := galaxy.get_planet(adj_id)
-				if adj_planet and ReputationSystem.is_dark(adj_planet):
-					continue
-			# Skip known thieves (but allow destination)
-			if adj_id != to_id and avoid_ids.has(adj_id):
-				continue
-			visited[adj_id] = current
-			if adj_id == to_id:
-				# Reconstruct path
-				var path: Array[int] = []
-				var node := to_id
-				while node != -1:
-					path.push_front(node)
-					node = visited[node]
-				return path
-			queue.append(adj_id)
+			# Edge cost: base 1.0, plus reputation penalty for intermediaries
+			var edge_cost := 1.0
+			if adj_id != to_id and adj_id != from_id:
+				# Known thieves: massive cost (effectively avoids)
+				if avoid_ids.has(adj_id):
+					edge_cost += 100.0
+				# Dark intermediary penalty scaled by buyer lightness
+				if buyer_lightness > 0.0:
+					var adj_planet := galaxy.get_planet(adj_id)
+					if adj_planet:
+						edge_cost += buyer_lightness * ReputationSystem.darkness(adj_planet) * 3.0
+			var new_cost: float = current_cost + edge_cost
+			if new_cost < dist.get(adj_id, INF):
+				dist[adj_id] = new_cost
+				parent[adj_id] = current
+				# Insert sorted (simple linear insert for small galaxy graphs)
+				var inserted := false
+				for i in queue.size():
+					if new_cost < queue[i][0]:
+						queue.insert(i, [new_cost, adj_id])
+						inserted = true
+						break
+				if not inserted:
+					queue.append([new_cost, adj_id])
 	return []  # no path found
 
 ## Ask each intermediary planet's governor for relay decision.
@@ -413,8 +433,9 @@ static func _try_theft(mid: Planet, route: TradeRoute, cargo: float, seller: Pla
 		return 0.0
 	# Stolen goods become unreserved inventory (free to use)
 	_unreserve(mid, route.item_id, stolen)
-	# Record theft
-	ReputationSystem.record_theft(mid.id)
+	# Record theft (value-scaled reputation penalty)
+	var cargo_value: float = stolen * PlanetGovernor._get_item_value(route.item_id)
+	ReputationSystem.record_theft(mid.id, cargo_value)
 	DebugLog.record_theft(mid.id, route.item_id, stolen, route.id)
 	route.theft_log.append({turn = galaxy.current_turn, planet_id = mid.id, amount = stolen})
 	# Notify seller and buyer

@@ -75,6 +75,7 @@ static func _serialize_planets(galaxy: Galaxy) -> Array:
 			"favour": planet.favour.duplicate(),
 			"route_reserved": planet.route_reserved.duplicate(),
 			"reputation": planet.reputation,
+			"conviction": planet.conviction,
 			"known_thieves": planet.known_thieves.duplicate(),
 		})
 	return result
@@ -187,6 +188,7 @@ static func _deserialize_galaxy(data: Dictionary) -> Galaxy:
 			planet.route_reserved[StringName(item_str)] = float(rr_data[item_str])
 		# Restore reputation & known thieves
 		planet.reputation = float(pd.get("reputation", 0.0))
+		planet.conviction = float(pd.get("conviction", 0.0))
 		var kt_data: Dictionary = pd.get("known_thieves", {})
 		for pid_str: String in kt_data:
 			planet.known_thieves[int(pid_str)] = int(kt_data[pid_str])

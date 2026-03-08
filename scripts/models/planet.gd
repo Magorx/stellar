@@ -28,6 +28,7 @@ var favour: Dictionary = {}  # planet_id -> float (gained by relaying for free)
 var route_reserved: Dictionary = {}  # item_id -> float (earmarked for trade routes)
 var converter_durability: Dictionary = {}  # converter_id -> float (0.0-100.0)
 var reputation: float = 0.0  # -100.0 to +100.0 (dark to light)
+var conviction: float = 0.0  # 0.0 to 50.0 — alignment momentum (resists opposing rep changes)
 var known_thieves: Dictionary = {}  # planet_id -> last_theft_turn (int)
 
 func _init() -> void:

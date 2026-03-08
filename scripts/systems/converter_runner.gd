@@ -37,11 +37,21 @@ static func run_production(planet: Planet, production_ids: Array[StringName]) ->
 		else:
 			if _run_once(planet, converter):
 				_wear_converter(planet, conv_id)
-				# Track illegal production for reputation system
+				# Track illegal production + dark efficiency bonus
+				var has_illegal_output := false
 				for out_id: StringName in converter.outputs:
 					if GameData.items.has(out_id) and GameData.items[out_id].is_illegal:
-						ReputationSystem.record_dark_production(planet.id)
+						has_illegal_output = true
 						break
+				if has_illegal_output:
+					ReputationSystem.record_dark_production(planet.id)
+					# Dark planets produce illegal goods more efficiently (up to +20%)
+					var dark_bonus: float = ReputationSystem.darkness(planet) * 0.2
+					if dark_bonus > 0.0:
+						for out_id: StringName in converter.outputs:
+							var extra: float = snapped(converter.outputs[out_id] * dark_bonus, 0.1)
+							if extra >= 0.1:
+								planet.inventory.add(out_id, extra)
 				DebugLog.record_converter(planet.id, converter.name, converter.inputs.duplicate(), converter.outputs.duplicate(), false, {})
 
 static func _wear_converter(planet: Planet, conv_id: StringName) -> void:

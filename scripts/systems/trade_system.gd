@@ -107,32 +107,33 @@ static func run_trade(galaxy: Galaxy) -> void:
 			DebugLog.record_trade(buy.planet_id, sell.planet_id, sell.item_id, amount, total_cost)
 			last_cargo_moves.append({from_id = sell.planet_id, to_id = buy.planet_id, item_id = sell.item_id, amount = amount})
 
-			# Record dark trades for reputation tracking
-			# Dark items always taint both parties; trading with dark partners taints too
+			# Record all trades for reputation tracking (partner bonus + illegal penalty)
 			var item_def: ItemDef = GameData.items.get(sell.item_id)
 			var is_dark_item := item_def != null and item_def.is_illegal
-			var buyer_is_dark := ReputationSystem.is_dark(buyer)
-			var seller_is_dark := ReputationSystem.is_dark(seller)
-			if is_dark_item or buyer_is_dark or seller_is_dark:
-				ReputationSystem.record_dark_trade(buy.planet_id, true, sell.planet_id, is_dark_item)
-				ReputationSystem.record_dark_trade(sell.planet_id, false, buy.planet_id, is_dark_item)
+			ReputationSystem.record_dark_trade(buy.planet_id, true, sell.planet_id, is_dark_item)
+			ReputationSystem.record_dark_trade(sell.planet_id, false, buy.planet_id, is_dark_item)
 
 			buy_remaining[bi] -= amount
 			sell_remaining[si] -= amount
 			bandwidth_used[bw_key] = used + amount
 
-## Check if reputation prevents trade between buyer and seller for this item.
+## Spectrum-based trade reluctance. Returns true to block this specific trade.
+## Uses probabilistic blocking scaled by alignment mismatch.
 static func _is_reputation_blocked(buyer: Planet, seller: Planet, item_id: StringName) -> bool:
 	var item_def: ItemDef = GameData.items.get(item_id)
 	var is_illegal := item_def != null and item_def.is_illegal
-	# Planets that desire an illegal item can freely trade it regardless of reputation
-	if is_illegal and buyer.desires_item(item_id) and seller.desires_item(item_id):
+	# Desired illegal items always pass
+	if is_illegal and buyer.desires_item(item_id):
 		return false
-	# Light planets won't buy illegal items from dark planets (unless they desire it)
-	if ReputationSystem.is_light(buyer) and is_illegal and ReputationSystem.is_dark(seller):
-		if not buyer.desires_item(item_id):
+	# Illegal items: block chance = buyer lightness * seller darkness
+	if is_illegal:
+		var block_chance: float = ReputationSystem.lightness(buyer) * ReputationSystem.darkness(seller)
+		if randf() < block_chance:
 			return true
-	# Light planets won't sell to dark planets
-	if ReputationSystem.is_light(seller) and ReputationSystem.is_dark(buyer):
-		return true
+	# Any item at extreme alignment mismatch: light seller reluctant to sell to dark buyer
+	var alignment_gap: float = ReputationSystem.lightness(seller) * ReputationSystem.darkness(buyer)
+	if alignment_gap > 0.5:
+		var block_chance: float = (alignment_gap - 0.5) * 2.0
+		if randf() < block_chance:
+			return true
 	return false

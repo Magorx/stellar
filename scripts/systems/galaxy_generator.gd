@@ -169,6 +169,7 @@ static func generate(rng: RandomNumberGenerator = null) -> Galaxy:
 		# Initial reputation
 		var rep_range: Array = ARCHETYPE_REPUTATION[arch_key]
 		planet.reputation = rng.randf_range(rep_range[0], rep_range[1])
+		planet.conviction = absf(planet.reputation) * 0.3
 
 		# Population & civ wishes
 		_generate_civ_wishes(planet, arch_key, rng)

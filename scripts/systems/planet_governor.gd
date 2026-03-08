@@ -52,25 +52,37 @@ static func evaluate_relay_request(planet: Planet, relay_route, galaxy: Galaxy) 
 	var is_illegal_item := item_def != null and item_def.is_illegal
 	var desires_it: bool = planet.desires_item(relay_route.item_id)
 
-	# Reputation-aware relay: light planets refuse illegal cargo unless they desire it
-	if ReputationSystem.is_light(planet):
-		if is_illegal_item and not desires_it:
-			return {"accept": false, "tax": 0.0}
-		var seller := galaxy.get_planet(relay_route.seller_planet_id)
-		var buyer := galaxy.get_planet(relay_route.buyer_planet_id)
-		if (seller and ReputationSystem.is_dark(seller)) or (buyer and ReputationSystem.is_dark(buyer)):
-			if not desires_it:
-				return {"accept": false, "tax": 0.0}
+	# Spectrum relay: lightness determines reluctance for illegal/dark routes
+	var planet_lightness: float = ReputationSystem.lightness(planet)
 
-	# Illegal transit through any planet: heavy tax (0.15 per hop)
 	if is_illegal_item and not desires_it:
-		return {"accept": true, "tax": 0.15}
+		# Very light planets hard-refuse illegal cargo
+		if planet_lightness > 0.9:
+			return {"accept": false, "tax": 0.0}
+		# Otherwise charge scaled tax: 0.05 (dark) to 0.30 (near-light)
+		var illegal_tax: float = 0.05 + planet_lightness * 0.25
+		return {"accept": true, "tax": illegal_tax}
 
-	# Rich planets charge tax, poor planets relay free for favour
+	# Dark faction route discomfort: lightness * route darkness
+	var seller := galaxy.get_planet(relay_route.seller_planet_id)
+	var buyer := galaxy.get_planet(relay_route.buyer_planet_id)
+	var route_darkness := 0.0
+	if seller:
+		route_darkness = maxf(route_darkness, ReputationSystem.darkness(seller))
+	if buyer:
+		route_darkness = maxf(route_darkness, ReputationSystem.darkness(buyer))
+	var discomfort: float = planet_lightness * route_darkness
+	if discomfort > 0.8 and not desires_it:
+		return {"accept": false, "tax": 0.0}
+
+	# Base tax: illegal surcharge for discomfort, or normal tax rules
+	var base_tax := 0.0
 	var gold: float = planet.inventory.get_amount(&"gold")
 	if gold >= RICH_GOLD_THRESHOLD:
-		return {"accept": true, "tax": 0.05}
-	return {"accept": true, "tax": 0.0}
+		base_tax = 0.05
+	if discomfort > 0.3:
+		base_tax += (discomfort - 0.3) * 0.1
+	return {"accept": true, "tax": base_tax}
 
 # ---- Repairs ----
 
@@ -162,17 +174,19 @@ static func _plan_production(planet: Planet, plan: TurnPlan) -> void:
 		if profit > 0.0 or feeds_local or uses_local_gen:
 			# Supply chain converters: run but at lower priority than profitable ones
 			var effective_profit := profit if profit > 0.0 else 0.1
-			# Light planets penalize illegal converters (reluctant to produce illegal goods)
-			# Exception: if the planet desires the illegal output, no penalty
-			if ReputationSystem.is_light(planet):
-				var has_undesired_illegal := false
-				for out_id: StringName in conv.outputs:
-					if GameData.items.has(out_id) and GameData.items[out_id].is_illegal:
-						if not planet.desires_item(out_id):
-							has_undesired_illegal = true
-							break
-				if has_undesired_illegal:
-					effective_profit *= 0.3
+			# Check if converter has undesired illegal outputs
+			var has_undesired_illegal := false
+			for out_id: StringName in conv.outputs:
+				if GameData.items.has(out_id) and GameData.items[out_id].is_illegal:
+					if not planet.desires_item(out_id):
+						has_undesired_illegal = true
+						break
+			if has_undesired_illegal:
+				# Spectrum: light planets penalize, dark planets boost illegal production
+				var planet_lightness: float = ReputationSystem.lightness(planet)
+				var planet_darkness: float = ReputationSystem.darkness(planet)
+				effective_profit *= 1.0 - planet_lightness * 0.8  # 0.2x at max light, 1.0x at neutral
+				effective_profit *= 1.0 + planet_darkness * 0.3   # up to 1.3x at max dark
 			scored.append({"id": conv.id, "profit": effective_profit})
 
 	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["profit"] > b["profit"])
