@@ -58,7 +58,7 @@ func update_player_position(planet_id: int) -> void:
 	_update_planet_states()
 	_routes_layer.queue_redraw()
 
-func animate_travel(from_id: int, to_id: int) -> void:
+func animate_travel(from_id: int, to_id: int, speed_scale: float = 1.0) -> void:
 	var from_node: PlanetNode = _planet_nodes.get(from_id)
 	var to_node: PlanetNode = _planet_nodes.get(to_id)
 	if not from_node or not to_node:
@@ -71,7 +71,7 @@ func animate_travel(from_id: int, to_id: int) -> void:
 	queue_redraw()
 
 	var tween := create_tween()
-	tween.tween_property(self, "_ship_pos", to_node.get_center(), 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(self, "_ship_pos", to_node.get_center(), 0.5 / speed_scale).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_callback(func():
 		_ship_visible = false
 		_animating = false
@@ -365,7 +365,7 @@ func refresh_planet_stats() -> void:
 			node.update_stats(planet.population, planet.satisfaction, planet.reputation)
 	_routes_layer.queue_redraw()
 
-func animate_cargo(moves: Array[Dictionary]) -> void:
+func animate_cargo(moves: Array[Dictionary], speed_scale: float = 1.0) -> void:
 	if moves.is_empty():
 		return
 	var tweens: Array = []
@@ -381,7 +381,7 @@ func animate_cargo(moves: Array[Dictionary]) -> void:
 		_cargo_layer.add_child(dot)
 		dot.position = from_node.get_center()
 		var tw := create_tween()
-		tw.tween_property(dot, "position", to_node.get_center(), 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(dot, "position", to_node.get_center(), 0.8 / speed_scale).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		tw.tween_callback(dot.queue_free)
 		tweens.append(tw)
 	if not tweens.is_empty():

@@ -6,8 +6,17 @@ var _gold_label: Label
 var _cargo_label: Label
 var _phase_label: Label
 var _end_turn_btn: Button
+var _play_btn: Button
+var _speed_label: Label
+var _speed_up_btn: Button
+var _speed_down_btn: Button
+
+var _auto_playing := false
+var _speed_multiplier := 1  # 1, 2, 4, 8, 16
+var _turn_timer: Timer
 
 signal end_turn_pressed
+signal auto_play_changed(playing: bool, interval: float)
 
 func _ready() -> void:
 	# Style the panel
@@ -54,6 +63,76 @@ func _ready() -> void:
 	_end_turn_btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.8))
 	_end_turn_btn.add_theme_font_size_override("font_size", 12)
 	hbox.add_child(_end_turn_btn)
+
+	# Playback speed controls
+	_play_btn = Button.new()
+	_play_btn.text = "PLAY"
+	_play_btn.pressed.connect(_toggle_auto_play)
+	_play_btn.add_theme_stylebox_override("normal", btn_style.duplicate())
+	_play_btn.add_theme_stylebox_override("hover", btn_hover.duplicate())
+	_play_btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.8))
+	_play_btn.add_theme_font_size_override("font_size", 12)
+	hbox.add_child(_play_btn)
+
+	_speed_down_btn = Button.new()
+	_speed_down_btn.text = "<"
+	_speed_down_btn.disabled = true
+	_speed_down_btn.pressed.connect(_decrease_speed)
+	_speed_down_btn.add_theme_stylebox_override("normal", btn_style.duplicate())
+	_speed_down_btn.add_theme_stylebox_override("hover", btn_hover.duplicate())
+	_speed_down_btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.8))
+	_speed_down_btn.add_theme_font_size_override("font_size", 12)
+	hbox.add_child(_speed_down_btn)
+
+	_speed_label = _make_label(hbox, "x1")
+
+	_speed_up_btn = Button.new()
+	_speed_up_btn.text = ">"
+	_speed_up_btn.pressed.connect(_increase_speed)
+	_speed_up_btn.add_theme_stylebox_override("normal", btn_style.duplicate())
+	_speed_up_btn.add_theme_stylebox_override("hover", btn_hover.duplicate())
+	_speed_up_btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.8))
+	_speed_up_btn.add_theme_font_size_override("font_size", 12)
+	hbox.add_child(_speed_up_btn)
+
+	_turn_timer = Timer.new()
+	_turn_timer.one_shot = false
+	_turn_timer.timeout.connect(func(): end_turn_pressed.emit())
+	add_child(_turn_timer)
+
+func _toggle_auto_play() -> void:
+	_auto_playing = not _auto_playing
+	if _auto_playing:
+		_play_btn.text = "PAUSE"
+		_turn_timer.start(1.0 / _speed_multiplier)
+	else:
+		_play_btn.text = "PLAY"
+		_turn_timer.stop()
+	auto_play_changed.emit(_auto_playing, _turn_timer.wait_time)
+
+func _increase_speed() -> void:
+	if _speed_multiplier < 16:
+		_speed_multiplier *= 2
+	_update_speed_ui()
+
+func _decrease_speed() -> void:
+	if _speed_multiplier > 1:
+		_speed_multiplier /= 2
+	_update_speed_ui()
+
+func _update_speed_ui() -> void:
+	_speed_label.text = "x%d" % _speed_multiplier
+	_speed_down_btn.disabled = _speed_multiplier <= 1
+	_speed_up_btn.disabled = _speed_multiplier >= 16
+	if _auto_playing:
+		_turn_timer.wait_time = 1.0 / _speed_multiplier
+		_turn_timer.start()
+
+func stop_auto_play() -> void:
+	if _auto_playing:
+		_auto_playing = false
+		_play_btn.text = "PLAY"
+		_turn_timer.stop()
 
 func _make_label(parent: Node, text: String) -> Label:
 	var lbl := Label.new()

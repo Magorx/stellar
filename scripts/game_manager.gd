@@ -9,6 +9,7 @@ signal action_failed(action: String, result: ActionHandler.ActionResult)
 var galaxy: Galaxy
 var player: Player
 var _moving := false
+var _advancing := false
 
 @onready var galaxy_map: GalaxyMap = get_node_or_null(^"%GalaxyMap")
 @onready var hud: HUD = get_node_or_null(^"%HUD")
@@ -69,6 +70,8 @@ func _return_to_menu() -> void:
 		return
 	if start_screen.visible:
 		return
+	if hud:
+		hud.stop_auto_play()
 	# Save current game before going to menu
 	if galaxy and player:
 		SaveManager.save_game(galaxy, player, notification_log.export_log() if notification_log else [])
@@ -145,6 +148,7 @@ func _setup_ui() -> void:
 
 ## Advance one full turn: Extraction → Production → Trade, then player acts.
 func advance_turn() -> void:
+	_advancing = true
 	var old_prices := _snapshot_prices()
 
 	var turn := TurnManager.execute_turn(galaxy)
@@ -159,7 +163,8 @@ func advance_turn() -> void:
 		moves.append_array(TradeSystem.last_cargo_moves)
 		moves.append_array(TradeRouteManager.last_cargo_moves)
 		if not moves.is_empty():
-			await galaxy_map.animate_cargo(moves)
+			var spd := float(hud._speed_multiplier) if hud else 1.0
+			await galaxy_map.animate_cargo(moves, spd)
 
 	turn_ended.emit(turn)
 	# Show random event notifications
@@ -171,6 +176,7 @@ func advance_turn() -> void:
 	_print_state("Turn %d" % turn)
 
 	SaveManager.save_game(galaxy, player, notification_log.export_log() if notification_log else [])
+	_advancing = false
 
 func buy_item(item_id: StringName, amount: float) -> bool:
 	var result: Array = ActionHandler.buy(player, galaxy, item_id, amount)
@@ -197,6 +203,8 @@ var _pending_move_planet_id: int = -1
 func move_to_planet(planet_id: int) -> bool:
 	if _moving:
 		return false
+	if hud:
+		hud.stop_auto_play()
 	var old_planet_id := player.current_planet_id
 	var result := ActionHandler.move(player, galaxy, planet_id)
 	if result != ActionHandler.ActionResult.OK:
@@ -238,7 +246,7 @@ func _on_map_planet_clicked(planet_id: int) -> void:
 		move_to_planet(planet_id)
 
 func _on_end_turn() -> void:
-	if _moving:
+	if _moving or _advancing:
 		return
 	advance_turn()
 
