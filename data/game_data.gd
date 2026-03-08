@@ -20,23 +20,24 @@ static func load_all() -> void:
 # ---- Items ----
 
 static func _register_items() -> void:
-	_item(&"gold",          "Gold",           1.0,  false)
-	_item(&"ore",           "Ore",            0.2,  false)
-	_item(&"refined_metal", "Refined Metal",  0.5,  false)
-	_item(&"cogs",          "Cogs",           0.8,  false)
-	_item(&"machinery",     "Machinery",      2.0,  false)
-	_item(&"crops",         "Crops",          0.3,  false)
-	_item(&"food",          "Top-grade Food", 1.5,  false)
-	_item(&"clones",        "Clones",         5.0,  true)
-	_item(&"organs",        "Organs",         3.0,  true)
-	_item(&"electronics",   "Electronics",    1.2,  false)
+	_item(&"gold",          "Gold",           1.0,  false, Color(1.0, 0.85, 0.2))
+	_item(&"ore",           "Ore",            0.2,  false, Color(0.6, 0.4, 0.3))
+	_item(&"refined_metal", "Refined Metal",  0.5,  false, Color(0.7, 0.7, 0.8))
+	_item(&"cogs",          "Cogs",           0.8,  false, Color(0.6, 0.65, 0.7))
+	_item(&"machinery",     "Machinery",      2.0,  false, Color(0.4, 0.5, 0.9))
+	_item(&"crops",         "Crops",          0.3,  false, Color(0.4, 0.8, 0.2))
+	_item(&"food",          "Top-grade Food", 1.5,  false, Color(0.9, 0.6, 0.1))
+	_item(&"clones",        "Clones",         5.0,  true,  Color(0.8, 0.2, 0.5))
+	_item(&"organs",        "Organs",         3.0,  true,  Color(0.9, 0.2, 0.2))
+	_item(&"electronics",   "Electronics",    1.2,  false, Color(0.2, 0.8, 0.9))
 
-static func _item(id: StringName, item_name: String, price: float, illegal: bool) -> void:
+static func _item(id: StringName, item_name: String, price: float, illegal: bool, item_color: Color = Color.WHITE) -> void:
 	var d := ItemDef.new()
 	d.id = id
 	d.name = item_name
 	d.standard_price = price
 	d.is_illegal = illegal
+	d.color = item_color
 	items[id] = d
 
 # ---- Converters ----
@@ -51,7 +52,7 @@ static func _register_converters() -> void:
 		{},
 		{&"crops": 3.0},
 		{&"cogs": 3.0, &"gold": 5.0}, 2.0)
-	
+
 	_converter(&"ore_refinery", "Ore Refinery",
 		{&"ore": 4.0, &"gold": 1.0},
 		{&"refined_metal": 4.0},

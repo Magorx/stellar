@@ -18,14 +18,20 @@ var _moving := false
 @onready var turn_overlay: TurnOverlay = get_node_or_null(^"%TurnOverlay")
 @onready var notification_log: NotificationLog = get_node_or_null(^"%NotificationLog")
 @onready var start_screen: StartScreen = get_node_or_null(^"%StartScreen")
+@onready var settings_screen: SettingsScreen = get_node_or_null(^"%SettingsScreen")
 @onready var debug_panel: DebugPanel = get_node_or_null(^"%DebugPanel")
 
 func _ready() -> void:
 	GameData.load_all()
+	Settings.load_settings()
+
+	if settings_screen:
+		settings_screen.back_pressed.connect(_on_settings_back)
 
 	if start_screen:
 		start_screen.new_game_pressed.connect(_on_new_game)
 		start_screen.continue_pressed.connect(_on_continue)
+		start_screen.settings_pressed.connect(_on_settings)
 		start_screen.set_continue_visible(SaveManager.has_save())
 		start_screen.visible = true
 		_set_game_ui_visible(false)
@@ -45,6 +51,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE:
 			_return_to_menu()
 			get_viewport().set_input_as_handled()
+
+func _on_settings() -> void:
+	if start_screen:
+		start_screen.visible = false
+	if settings_screen:
+		settings_screen.visible = true
+
+func _on_settings_back() -> void:
+	if settings_screen:
+		settings_screen.visible = false
+	if start_screen:
+		start_screen.visible = true
 
 func _return_to_menu() -> void:
 	if not start_screen or _moving:
@@ -135,8 +153,13 @@ func advance_turn() -> void:
 		DebugLog.record_inventory(planet.id, planet.inventory._items)
 	turn_started.emit(turn)
 
-	if turn_overlay:
-		await turn_overlay.show_turn(turn)
+	# Animate cargo movements
+	if Settings.show_cargo_animations and galaxy_map:
+		var moves: Array[Dictionary] = []
+		moves.append_array(TradeSystem.last_cargo_moves)
+		moves.append_array(TradeRouteManager.last_cargo_moves)
+		if not moves.is_empty():
+			await galaxy_map.animate_cargo(moves)
 
 	turn_ended.emit(turn)
 	# Show random event notifications
@@ -274,6 +297,8 @@ func _refresh_ui() -> void:
 			player.inventory.get_total_weight(),
 			player.inventory.capacity
 		)
+	if galaxy_map:
+		galaxy_map.refresh_planet_stats()
 	if planet_panel:
 		planet_panel.update_panel(get_current_planet(), player, galaxy)
 	if player_panel:

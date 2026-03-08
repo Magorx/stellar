@@ -33,6 +33,7 @@ var _ship_visible := false
 
 @onready var _routes_layer := %RoutesLayer
 @onready var _planets_layer := %PlanetsLayer
+@onready var _cargo_layer := %CargoLayer
 
 func _ready() -> void:
 	clip_contents = true
@@ -145,6 +146,79 @@ func draw_routes(canvas: CanvasItem) -> void:
 			# Draw dashed line
 			_draw_dashed_line(canvas, from_pos, to_pos, color, 1.0, 6.0, 4.0)
 
+	# Draw active trade routes
+	if Settings.show_trade_routes:
+		_draw_trade_routes(canvas)
+
+func _draw_trade_routes(canvas: CanvasItem) -> void:
+	if not _galaxy:
+		return
+	var font := ThemeDB.fallback_font
+	var font_size := 9
+	# Track how many routes per edge (max 2: one above, one below)
+	var edge_counts: Dictionary = {}  # edge_key -> int (0 or 1)
+	for route: TradeRoute in _galaxy.trade_routes:
+		if not route.active:
+			continue
+		var item_def: ItemDef = GameData.items.get(route.item_id)
+		if not item_def:
+			continue
+		var route_color := Color(item_def.color, 0.5)
+		var label_text := "%s %.1ft @%.1f$" % [item_def.name, route.amount_per_turn, route.agreed_price]
+		var label_color := Color(item_def.color, 0.8)
+		var label_edge_idx := 0
+		for i in range(route.path.size() - 1):
+			var from_node: PlanetNode = _planet_nodes.get(route.path[i])
+			var to_node: PlanetNode = _planet_nodes.get(route.path[i + 1])
+			if not from_node or not to_node:
+				continue
+			var from_pos := from_node.get_center()
+			var to_pos := to_node.get_center()
+			var lo := mini(route.path[i], route.path[i + 1])
+			var hi := maxi(route.path[i], route.path[i + 1])
+			var edge_key := "%d-%d" % [lo, hi]
+			# Determine side by flow direction: lo->hi goes above, hi->lo goes below
+			var goes_forward := route.path[i] == lo
+			var side_key := edge_key + ("f" if goes_forward else "b")
+			if edge_counts.has(side_key):
+				continue  # Already have a route on this side of this edge
+			var total: int = edge_counts.get(edge_key + "f", 0) + edge_counts.get(edge_key + "b", 0)
+			if total >= 2:
+				continue
+			edge_counts[side_key] = 1
+			var side := -1.0 if goes_forward else 1.0
+			var edge_dir := (to_pos - from_pos).normalized()
+			var edge_perp := edge_dir.rotated(PI / 2.0)
+			var offset := edge_perp * side * 4.0
+			var p0 := from_pos + offset
+			var p1 := to_pos + offset
+			canvas.draw_line(p0, p1, route_color, 1.5)
+			# Arrow at midpoint — clear directional chevron
+			var mid := (p0 + p1) * 0.5
+			var arrow_size := 5.0
+			var arrow_tip := mid + edge_dir * arrow_size
+			var arrow_base := mid - edge_dir * arrow_size
+			var arrow_left := arrow_base + edge_perp * arrow_size * 0.5
+			var arrow_right := arrow_base - edge_perp * arrow_size * 0.5
+			canvas.draw_colored_polygon(PackedVector2Array([arrow_tip, arrow_left, arrow_right]), route_color)
+			# Label aligned along the edge, snug against the line
+			if i == label_edge_idx:
+				var angle := edge_dir.angle()
+				var flipped := angle > PI / 2.0 or angle < -PI / 2.0
+				if flipped:
+					angle += PI
+				# Place label just outside the route line (line is at side*4, add 2px gap)
+				var nudge := side * 6.0 if not flipped else side * 6.0
+				# For text below the line, account for font ascent
+				if (side > 0.0) != flipped:
+					nudge += side * font_size * 0.8
+				var label_pos := mid + edge_perp * nudge
+				var text_size := font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+				# Center text along the edge direction (in rotated space, shift left by half width)
+				canvas.draw_set_transform(label_pos, angle)
+				canvas.draw_string(font, Vector2(-text_size.x * 0.5, 0), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_color)
+				canvas.draw_set_transform(Vector2.ZERO, 0.0)
+
 func _draw_dashed_line(canvas: CanvasItem, from: Vector2, to: Vector2, color: Color, width: float, dash: float, gap: float) -> void:
 	var dir := (to - from)
 	var length := dir.length()
@@ -205,6 +279,8 @@ func _apply_transform() -> void:
 	_planets_layer.scale = Vector2(_zoom, _zoom)
 	_routes_layer.position = _pan_offset
 	_routes_layer.scale = Vector2(_zoom, _zoom)
+	_cargo_layer.position = _pan_offset
+	_cargo_layer.scale = Vector2(_zoom, _zoom)
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BG_COLOR)
@@ -221,3 +297,46 @@ func _draw() -> void:
 		draw_colored_polygon(points, SHIP_COLOR)
 		# Glow
 		draw_circle(screen_pos, s * 1.5, Color(SHIP_COLOR, 0.15))
+
+func refresh_planet_stats() -> void:
+	if not _galaxy:
+		return
+	for id: int in _planet_nodes:
+		var planet := _galaxy.get_planet(id)
+		var node: PlanetNode = _planet_nodes[id]
+		if planet:
+			node.update_stats(planet.population, planet.satisfaction)
+	_routes_layer.queue_redraw()
+
+func animate_cargo(moves: Array[Dictionary]) -> void:
+	if moves.is_empty():
+		return
+	var tweens: Array = []
+	for move: Dictionary in moves:
+		var from_node: PlanetNode = _planet_nodes.get(move.from_id)
+		var to_node: PlanetNode = _planet_nodes.get(move.to_id)
+		if not from_node or not to_node:
+			continue
+		var item_def: ItemDef = GameData.items.get(move.item_id)
+		if not item_def:
+			continue
+		var dot := _CargoCircle.new(item_def.color)
+		_cargo_layer.add_child(dot)
+		dot.position = from_node.get_center()
+		var tw := create_tween()
+		tw.tween_property(dot, "position", to_node.get_center(), 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_callback(dot.queue_free)
+		tweens.append(tw)
+	if not tweens.is_empty():
+		await tweens.back().finished
+
+class _CargoCircle extends Control:
+	var _color: Color
+	func _init(c: Color) -> void:
+		_color = c
+		custom_minimum_size = Vector2(8, 8)
+		size = custom_minimum_size
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		draw_circle(Vector2(4, 4), 4.0, _color)
+		draw_circle(Vector2(4, 4), 6.0, Color(_color, 0.2))

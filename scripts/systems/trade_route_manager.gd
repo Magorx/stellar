@@ -7,6 +7,8 @@ const ROUTE_CANCEL_AFTER_UNPROFITABLE := 3
 const ROUTE_MAX_PER_PLANET := 3
 const ROUTE_BANDWIDTH := 2.0  # tons per route per turn
 
+static var last_cargo_moves: Array[Dictionary] = []
+
 ## Collect unmatched global orders, create new routes where profitable.
 static func match_global_orders(galaxy: Galaxy) -> void:
 	var global_buys: Array = []
@@ -134,6 +136,7 @@ static func negotiate_intermediaries(route: TradeRoute, galaxy: Galaxy) -> bool:
 
 ## Move cargo 1 hop per turn along each active route.
 static func execute_routes(galaxy: Galaxy) -> void:
+	last_cargo_moves.clear()
 	for route in galaxy.trade_routes:
 		if not route.active:
 			continue
@@ -186,6 +189,7 @@ static func execute_routes(galaxy: Galaxy) -> void:
 			from_planet.inventory.remove(route.item_id, actual)
 			_unreserve(from_planet, route.item_id, actual)
 			route.cargo_in_transit[from_id] = 0.0
+			last_cargo_moves.append({from_id = from_id, to_id = to_id, item_id = route.item_id, amount = actual})
 
 			if to_id == route.buyer_planet_id:
 				# Final delivery — buyer receives goods and pays

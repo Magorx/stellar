@@ -3,9 +3,9 @@ extends Control
 
 signal new_game_pressed(pre_sim_turns: int)
 signal continue_pressed
+signal settings_pressed
 
 var _continue_btn: Button
-var _pre_sim_option: OptionButton
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -62,40 +62,15 @@ func _ready() -> void:
 	_continue_btn.visible = false
 	center.add_child(_continue_btn)
 
-	# Pre-sim turns selector
-	var sim_row := HBoxContainer.new()
-	sim_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	sim_row.add_theme_constant_override("separation", 8)
-	center.add_child(sim_row)
-
-	var sim_label := Label.new()
-	sim_label.text = "Pre-simulate:"
-	sim_label.add_theme_color_override("font_color", Color(0.4, 0.7, 0.6, 0.7))
-	sim_label.add_theme_font_size_override("font_size", 12)
-	sim_row.add_child(sim_label)
-
-	_pre_sim_option = OptionButton.new()
-	for val in [0, 10, 25, 50]:
-		_pre_sim_option.add_item("%d turns" % val, val)
-	_pre_sim_option.selected = 0
-	_pre_sim_option.add_theme_font_size_override("font_size", 12)
-	var opt_style := StyleBoxFlat.new()
-	opt_style.bg_color = Color(0.05, 0.15, 0.12, 0.8)
-	opt_style.border_color = Color(0.2, 0.8, 0.6, 0.4)
-	opt_style.set_border_width_all(1)
-	opt_style.set_corner_radius_all(3)
-	opt_style.set_content_margin_all(4)
-	_pre_sim_option.add_theme_stylebox_override("normal", opt_style)
-	_pre_sim_option.add_theme_color_override("font_color", Color(0.6, 1.0, 0.8))
-	sim_row.add_child(_pre_sim_option)
-
 	# New Game button
 	var new_btn := _make_button("NEW GAME", Color(0.2, 0.8, 0.6, 0.6))
-	new_btn.pressed.connect(func(): new_game_pressed.emit(_get_pre_sim_turns()))
+	new_btn.pressed.connect(func(): new_game_pressed.emit(Settings.pre_sim_turns))
 	center.add_child(new_btn)
 
-func _get_pre_sim_turns() -> int:
-	return _pre_sim_option.get_item_id(_pre_sim_option.selected)
+	# Settings button
+	var settings_btn := _make_button("SETTINGS", Color(0.4, 0.7, 0.6, 0.5))
+	settings_btn.pressed.connect(func(): settings_pressed.emit())
+	center.add_child(settings_btn)
 
 func set_continue_visible(has_save: bool) -> void:
 	_continue_btn.visible = has_save

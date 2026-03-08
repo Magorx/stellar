@@ -57,21 +57,13 @@ static func evaluate_relay_request(planet: Planet, _route, galaxy: Galaxy) -> Di
 
 static func _plan_repairs(planet: Planet, plan: TurnPlan) -> void:
 	for conv_id: StringName in planet.converter_ids:
-		var conv: ConverterDef = GameData.converters.get(conv_id)
-		if not conv:
+		if not GameData.converters.has(conv_id):
 			continue
 		var durability: float = planet.converter_durability.get(conv_id, ConverterRunner.DURABILITY_MAX)
 		if durability > REPAIR_THRESHOLD:
 			continue
-		# Check if planet can afford repair
-		var can_afford := true
-		var frac: float = conv.repair_cost
-		for item_id: StringName in conv.creation_cost:
-			var cost: float = snapped(conv.creation_cost[item_id] * frac, 0.1)
-			if cost > 0.0 and planet.inventory.get_amount(item_id) < cost:
-				can_afford = false
-				break
-		if can_afford:
+		var gold_cost: float = ConverterRunner.get_repair_gold_cost(conv_id)
+		if gold_cost <= 0.0 or planet.inventory.get_amount(&"gold") >= gold_cost:
 			plan.repair_ids.append(conv_id)
 
 # ---- Extraction ----
@@ -186,34 +178,31 @@ static func _plan_buy_orders(planet: Planet, plan: TurnPlan) -> void:
 			var buy_price: float = snapped(market * _get_buy_multiplier(planet), 0.1)
 			plan.buy_orders.append(TradeOrder.create(tier_item_id, deficit, buy_price, planet.id, true))
 
-	# 2. Repair material needs
+	# 2. Repair gold needs
 	for conv_id: StringName in planet.converter_ids:
-		var conv: ConverterDef = GameData.converters.get(conv_id)
-		if not conv:
+		if not GameData.converters.has(conv_id):
 			continue
 		var durability: float = planet.converter_durability.get(conv_id, ConverterRunner.DURABILITY_MAX)
 		if durability > REPAIR_THRESHOLD:
 			continue
-		var rep_frac: float = conv.repair_cost
-		for item_id: StringName in conv.creation_cost:
-			var cost: float = snapped(conv.creation_cost[item_id] * rep_frac, 0.1)
-			if cost <= 0.0:
-				continue
-			var have: float = planet.inventory.get_amount(item_id)
-			if have >= cost:
-				continue
-			var deficit: float = snapped(cost - have, 0.1)
-			var market := PriceCalculator.get_market_price(planet, item_id)
-			var buy_price: float = snapped(market * _get_buy_multiplier(planet), 0.1)
-			var merged := false
-			for existing: TradeOrder in plan.buy_orders:
-				if existing.item_id == item_id:
-					existing.amount = maxf(existing.amount, deficit)
-					existing.price = maxf(existing.price, buy_price)
-					merged = true
-					break
-			if not merged:
-				plan.buy_orders.append(TradeOrder.create(item_id, deficit, buy_price, planet.id, true))
+		var gold_cost: float = ConverterRunner.get_repair_gold_cost(conv_id)
+		if gold_cost <= 0.0:
+			continue
+		var have: float = planet.inventory.get_amount(&"gold")
+		if have >= gold_cost:
+			continue
+		var deficit: float = snapped(gold_cost - have, 0.1)
+		var market := PriceCalculator.get_market_price(planet, &"gold")
+		var buy_price: float = snapped(market * _get_buy_multiplier(planet), 0.1)
+		var merged := false
+		for existing: TradeOrder in plan.buy_orders:
+			if existing.item_id == &"gold":
+				existing.amount = maxf(existing.amount, deficit)
+				existing.price = maxf(existing.price, buy_price)
+				merged = true
+				break
+		if not merged:
+			plan.buy_orders.append(TradeOrder.create(&"gold", deficit, buy_price, planet.id, true))
 
 	# 3. Converter input needs (2-run buffer)
 	for conv: ConverterDef in planet.get_producers():

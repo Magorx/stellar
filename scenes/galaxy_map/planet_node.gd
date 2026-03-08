@@ -24,6 +24,8 @@ var _pressed := false
 var _pulse_time: float = 0.0
 var archetype_color := Color(0.5, 0.6, 0.7)
 var _ring_count: int = 2
+var _population: float = 0.0
+var _satisfaction: float = 1.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -66,6 +68,11 @@ func _determine_archetype(converter_ids: Array[StringName]) -> void:
 	else:
 		archetype_color = Color(0.5, 0.6, 0.7)
 		_ring_count = 2
+
+func update_stats(pop: float, sat: float) -> void:
+	_population = pop
+	_satisfaction = sat
+	queue_redraw()
 
 func set_state(current: bool, adjacent: bool) -> void:
 	is_current = current
@@ -116,8 +123,25 @@ func _draw() -> void:
 		var ring_r: float = RADIUS + 4 + 2.0 * sin(_pulse_time * PULSE_SPEED)
 		draw_arc(center, ring_r, 0, TAU, 48, Color(COLOR_CURRENT, 0.6), 1.5)
 
-	# Label below
+	# Population & satisfaction label above
 	var font := ThemeDB.fallback_font
+	if Settings.show_population_labels:
+		var stat_font_size := 9
+		var stat_text := "Pop %.0f | Sat %.0f%%" % [_population, _satisfaction * 100.0]
+		var stat_size := font.get_string_size(stat_text, HORIZONTAL_ALIGNMENT_CENTER, -1, stat_font_size)
+		var stat_pos := Vector2(center.x - stat_size.x / 2.0, -4)
+		# Color: green (>=0.8) -> yellow (~0.5) -> red (<=0.2)
+		var sat_color: Color
+		if _satisfaction >= 0.5:
+			var t: float = (_satisfaction - 0.5) / 0.5
+			sat_color = Color(0.9, 0.9, 0.2).lerp(Color(0.2, 0.9, 0.3), t)
+		else:
+			var t: float = _satisfaction / 0.5
+			sat_color = Color(0.9, 0.2, 0.2).lerp(Color(0.9, 0.9, 0.2), t)
+		sat_color.a = 0.85
+		draw_string(font, stat_pos, stat_text, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, sat_color)
+
+	# Label below
 	var font_size := 11
 	var text_size := font.get_string_size(planet_name, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
 	var text_pos := Vector2(center.x - text_size.x / 2.0, size.y + 12)

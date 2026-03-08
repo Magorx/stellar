@@ -202,15 +202,9 @@ func _build_recipe_tooltip(c: ConverterDef, planet: Planet = null) -> String:
 		var dur: float = planet.converter_durability.get(c.id, ConverterRunner.DURABILITY_MAX)
 		parts.append("")
 		parts.append("Durability: %.0f%%  (-%.0f/run)" % [dur, c.durability_loss])
-		var repair_parts: PackedStringArray = []
-		for item_id: StringName in c.creation_cost:
-			var cost: float = snapped(c.creation_cost[item_id] * c.repair_cost, 0.1)
-			if cost > 0.0:
-				var item_def: ItemDef = GameData.items.get(item_id)
-				var iname: String = item_def.name if item_def else str(item_id)
-				repair_parts.append("%.1f %s" % [cost, iname])
-		if not repair_parts.is_empty():
-			parts.append("Repair: " + ", ".join(repair_parts))
+		var gold_cost: float = ConverterRunner.get_repair_gold_cost(c.id)
+		if gold_cost > 0.0:
+			parts.append("Repair: %.1f$" % gold_cost)
 	return "\n".join(parts)
 
 func _make_row(parent: Node, fixed_height: bool = false) -> HBoxContainer:

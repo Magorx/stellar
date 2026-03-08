@@ -4,9 +4,12 @@ extends RefCounted
 # Max tons transferred per item per route per turn
 const TRADE_BANDWIDTH := 3.0
 
+static var last_cargo_moves: Array[Dictionary] = []
+
 ## Run order-based auto-trade for the entire galaxy.
 ## Collects buy/sell orders from governor plans, matches between adjacent planets.
 static func run_trade(galaxy: Galaxy) -> void:
+	last_cargo_moves.clear()
 	# Collect all orders from planet turn plans
 	var buy_orders: Array[TradeOrder] = []
 	var sell_orders: Array[TradeOrder] = []
@@ -98,6 +101,7 @@ static func run_trade(galaxy: Galaxy) -> void:
 			buyer.inventory.add(sell.item_id, amount)
 
 			DebugLog.record_trade(buy.planet_id, sell.planet_id, sell.item_id, amount, total_cost)
+			last_cargo_moves.append({from_id = sell.planet_id, to_id = buy.planet_id, item_id = sell.item_id, amount = amount})
 
 			buy_remaining[bi] -= amount
 			sell_remaining[si] -= amount

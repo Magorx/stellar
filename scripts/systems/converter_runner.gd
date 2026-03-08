@@ -56,25 +56,26 @@ static func get_repair_fraction(conv_id: StringName) -> float:
 		return GameData.converters[conv_id].repair_cost
 	return REPAIR_COST_FRACTION
 
-## Repair a converter: deduct fraction of creation_cost, restore durability to max.
+## Repair a converter: deduct gold (fraction of gold creation_cost), restore durability to max.
 ## Returns true if repair succeeded.
 static func repair_converter(planet: Planet, conv_id: StringName) -> bool:
 	if not GameData.converters.has(conv_id):
 		return false
-	var converter: ConverterDef = GameData.converters[conv_id]
-	var frac: float = converter.repair_cost
-	# Check planet can afford repair cost
-	for item_id: StringName in converter.creation_cost:
-		var cost: float = snapped(converter.creation_cost[item_id] * frac, 0.1)
-		if cost > 0.0 and planet.inventory.get_amount(item_id) < cost:
-			return false
-	# Deduct cost
-	for item_id: StringName in converter.creation_cost:
-		var cost: float = snapped(converter.creation_cost[item_id] * frac, 0.1)
-		if cost > 0.0:
-			planet.inventory.remove(item_id, cost)
+	var gold_cost: float = get_repair_gold_cost(conv_id)
+	if gold_cost > 0.0 and planet.inventory.get_amount(&"gold") < gold_cost:
+		return false
+	if gold_cost > 0.0:
+		planet.inventory.remove(&"gold", gold_cost)
 	planet.converter_durability[conv_id] = DURABILITY_MAX
 	return true
+
+## Get the gold cost to repair a converter.
+static func get_repair_gold_cost(conv_id: StringName) -> float:
+	if not GameData.converters.has(conv_id):
+		return 0.0
+	var converter: ConverterDef = GameData.converters[conv_id]
+	var gold_in_cost: float = converter.creation_cost.get(&"gold", 0.0)
+	return snapped(gold_in_cost * converter.repair_cost, 0.1)
 
 static func _run_once(planet: Planet, converter: ConverterDef) -> bool:
 	if not converter.can_run(planet.inventory.get_all_items()):
