@@ -39,7 +39,7 @@ static func plan_turn(planet: Planet, galaxy: Galaxy) -> TurnPlan:
 
 ## Evaluate a relay request for a trade route passing through this planet.
 ## Returns {accept: bool, tax: float}.
-static func evaluate_relay_request(planet: Planet, _route, galaxy: Galaxy) -> Dictionary:
+static func evaluate_relay_request(planet: Planet, relay_route, galaxy: Galaxy) -> Dictionary:
 	# Count how many routes already pass through this planet
 	var route_count := 0
 	for route in galaxy.trade_routes:
@@ -47,6 +47,15 @@ static func evaluate_relay_request(planet: Planet, _route, galaxy: Galaxy) -> Di
 			route_count += 1
 	if route_count >= ROUTE_MAX_PER_PLANET:
 		return {"accept": false, "tax": 0.0}
+	# Reputation-aware relay: light planets refuse dark cargo or dark requesters
+	if ReputationSystem.is_light(planet):
+		var item_def: ItemDef = GameData.items.get(relay_route.item_id)
+		if item_def and item_def.is_dark:
+			return {"accept": false, "tax": 0.0}
+		var seller := galaxy.get_planet(relay_route.seller_planet_id)
+		var buyer := galaxy.get_planet(relay_route.buyer_planet_id)
+		if (seller and ReputationSystem.is_dark(seller)) or (buyer and ReputationSystem.is_dark(buyer)):
+			return {"accept": false, "tax": 0.0}
 	# Rich planets charge tax, poor planets relay free for favour
 	var gold: float = planet.inventory.get_amount(&"gold")
 	if gold >= RICH_GOLD_THRESHOLD:
@@ -143,6 +152,15 @@ static func _plan_production(planet: Planet, plan: TurnPlan) -> void:
 		if profit > 0.0 or feeds_local or uses_local_gen:
 			# Supply chain converters: run but at lower priority than profitable ones
 			var effective_profit := profit if profit > 0.0 else 0.1
+			# Light planets penalize dark converters (reluctant to produce dark goods)
+			if ReputationSystem.is_light(planet):
+				var has_dark_output := false
+				for out_id: StringName in conv.outputs:
+					if GameData.items.has(out_id) and GameData.items[out_id].is_dark:
+						has_dark_output = true
+						break
+				if has_dark_output:
+					effective_profit *= 0.3
 			scored.append({"id": conv.id, "profit": effective_profit})
 
 	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["profit"] > b["profit"])
@@ -204,7 +222,20 @@ static func _plan_buy_orders(planet: Planet, plan: TurnPlan) -> void:
 		if not merged:
 			plan.buy_orders.append(TradeOrder.create(&"gold", deficit, buy_price, planet.id, true))
 
-	# 3. Converter input needs (2-run buffer)
+	# 3. Trained clones: any planet with enough gold+metal for upkeep wants them
+	var clone_stock := planet.inventory.get_amount(&"trained_clones")
+	var gold_for_clones := planet.inventory.get_amount(&"gold")
+	var metal_for_clones := planet.inventory.get_amount(&"refined_metal")
+	# Can afford upkeep for at least 2 more clones?
+	var affordable_clones: float = minf(gold_for_clones / PopulationSystem.CLONE_GOLD_UPKEEP, metal_for_clones / PopulationSystem.CLONE_METAL_UPKEEP)
+	var clone_target: float = snapped(minf(affordable_clones, 5.0), 0.1)  # cap desire at 5
+	if clone_target > clone_stock + 0.1:
+		var clone_deficit: float = snapped(clone_target - clone_stock, 0.1)
+		var clone_market := PriceCalculator.get_market_price(planet, &"trained_clones")
+		var clone_buy_price: float = snapped(clone_market * _get_buy_multiplier(planet), 0.1)
+		plan.buy_orders.append(TradeOrder.create(&"trained_clones", clone_deficit, clone_buy_price, planet.id, true))
+
+	# 4. Converter input needs (2-run buffer)
 	for conv: ConverterDef in planet.get_producers():
 		for input_id: StringName in conv.inputs:
 			var required: float = conv.inputs[input_id] * BUFFER_TURNS

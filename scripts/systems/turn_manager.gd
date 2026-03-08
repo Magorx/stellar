@@ -18,6 +18,9 @@ static func execute_turn(galaxy: Galaxy) -> int:
 	var event_messages: Array[String] = EventSystem.process_events(galaxy)
 	galaxy.last_event_messages = event_messages
 
+	# Reset reputation tracking for this turn
+	ReputationSystem.reset_turn_tracking()
+
 	# Planning phase: each governor produces a TurnPlan
 	for planet: Planet in galaxy.get_all_planets():
 		planet.turn_plan = PlanetGovernor.plan_turn(planet, galaxy)
@@ -56,5 +59,8 @@ static func execute_turn(galaxy: Galaxy) -> int:
 
 	# Route Evaluation phase: cancel unprofitable routes
 	TradeRouteManager.evaluate_routes(galaxy)
+
+	# Reputation phase: update planet reputations based on this turn's activity
+	ReputationSystem.update_reputations(galaxy)
 
 	return galaxy.current_turn

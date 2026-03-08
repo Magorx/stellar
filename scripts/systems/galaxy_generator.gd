@@ -31,6 +31,28 @@ const CULTURAL_WISH_POOLS := {
 	"metropolis": [[&"luxury", 0.04, 3], [&"tech", 0.05, 2], [&"comfort", 0.03, 1]],
 }
 
+# Archetype spawn weights (higher = more likely)
+const ARCHETYPE_WEIGHTS := {
+	"mining": 3,
+	"farming": 3,
+	"industrial": 3,
+	"high_tech": 2,
+	"agri_processing": 2,
+	"black_market": 3,
+	"metropolis": 2,
+}
+
+# Initial reputation range per archetype: [min, max]
+const ARCHETYPE_REPUTATION := {
+	"mining": [-10.0, 10.0],
+	"farming": [20.0, 40.0],
+	"industrial": [-10.0, 10.0],
+	"high_tech": [10.0, 30.0],
+	"agri_processing": [20.0, 40.0],
+	"black_market": [-60.0, -40.0],
+	"metropolis": [10.0, 30.0],
+}
+
 # Planet name parts for generation
 const PREFIXES := ["Nova", "Kra", "Zel", "Ori", "Ven", "Tar", "Xen", "Sol",
 	"Ash", "Bor", "Cyr", "Dex", "Eri", "Fen", "Gal", "Hel", "Ion", "Jax"]
@@ -60,7 +82,7 @@ const ARCHETYPES := {
 		"stock": {&"crops": 10.0, &"food": 3.0, &"gold": 8.0, &"electronics": 2.0}
 	},
 	"black_market": {
-		"converters": [&"clone_vat", &"luxury_market"],
+		"converters": [&"clone_vat", &"clone_trainer", &"luxury_market"],
 		"stock": {&"organs": 6.0, &"clones": 2.0, &"gold": 20.0, &"food": 2.0}
 	},
 	"metropolis": {
@@ -87,14 +109,18 @@ static func generate(rng: RandomNumberGenerator = null) -> Galaxy:
 		planet.planet_name = _generate_name(rng)
 		planet.position = positions[i]
 
-		# Assign archetype
-		var arch_key: String = archetype_keys[rng.randi_range(0, archetype_keys.size() - 1)]
+		# Assign archetype (weighted)
+		var arch_key: String = _pick_weighted_archetype(archetype_keys, rng)
 		var arch: Dictionary = ARCHETYPES[arch_key]
 		for cid: StringName in arch["converters"]:
 			planet.converter_ids.append(cid)
 			planet.converter_durability[cid] = rng.randf_range(40.0, ConverterRunner.DURABILITY_MAX)
 		for item_id: StringName in arch["stock"]:
 			planet.inventory.add(item_id, arch["stock"][item_id])
+
+		# Initial reputation
+		var rep_range: Array = ARCHETYPE_REPUTATION[arch_key]
+		planet.reputation = rng.randf_range(rep_range[0], rep_range[1])
 
 		# Population & civ wishes
 		_generate_civ_wishes(planet, arch_key, rng)
@@ -232,6 +258,18 @@ static func _generate_civ_wishes(planet: Planet, arch_key: String, rng: RandomNu
 				planet.civ_wishes.append({"wish_id": pool[j][0], "amount_per_pop": pool[j][1]})
 				pool.remove_at(j)
 				break
+
+static func _pick_weighted_archetype(keys: Array, rng: RandomNumberGenerator) -> String:
+	var total := 0
+	for key: String in keys:
+		total += ARCHETYPE_WEIGHTS.get(key, 1)
+	var roll := rng.randi_range(1, total)
+	var cumulative := 0
+	for key: String in keys:
+		cumulative += ARCHETYPE_WEIGHTS.get(key, 1)
+		if roll <= cumulative:
+			return key
+	return keys[0]
 
 static func _generate_name(rng: RandomNumberGenerator) -> String:
 	var prefix: String = PREFIXES[rng.randi_range(0, PREFIXES.size() - 1)]

@@ -74,6 +74,8 @@ static func _serialize_planets(galaxy: Galaxy) -> Array:
 			"civ_wishes": wishes_data,
 			"favour": planet.favour.duplicate(),
 			"route_reserved": planet.route_reserved.duplicate(),
+			"reputation": planet.reputation,
+			"known_thieves": planet.known_thieves.duplicate(),
 		})
 	return result
 
@@ -127,6 +129,7 @@ static func _serialize_trade_routes(galaxy: Galaxy) -> Array:
 			"cargo_in_transit": cargo,
 			"turns_active": route.turns_active,
 			"turns_unprofitable": route.turns_unprofitable,
+			"theft_log": route.theft_log.duplicate(true),
 		})
 	return result
 
@@ -182,6 +185,11 @@ static func _deserialize_galaxy(data: Dictionary) -> Galaxy:
 		var rr_data: Dictionary = pd.get("route_reserved", {})
 		for item_str: String in rr_data:
 			planet.route_reserved[StringName(item_str)] = float(rr_data[item_str])
+		# Restore reputation & known thieves
+		planet.reputation = float(pd.get("reputation", 0.0))
+		var kt_data: Dictionary = pd.get("known_thieves", {})
+		for pid_str: String in kt_data:
+			planet.known_thieves[int(pid_str)] = int(kt_data[pid_str])
 		galaxy.planets[planet.id] = planet
 	# Restore trade routes
 	galaxy.next_route_id = int(data.get("next_route_id", 0))
@@ -203,6 +211,12 @@ static func _deserialize_galaxy(data: Dictionary) -> Galaxy:
 			route.cargo_in_transit[int(pid_str2)] = float(rd["cargo_in_transit"][pid_str2])
 		route.turns_active = int(rd.get("turns_active", 0))
 		route.turns_unprofitable = int(rd.get("turns_unprofitable", 0))
+		for tl_entry in rd.get("theft_log", []):
+			route.theft_log.append({
+				"turn": int(tl_entry["turn"]),
+				"planet_id": int(tl_entry["planet_id"]),
+				"amount": float(tl_entry["amount"]),
+			})
 		galaxy.trade_routes.append(route)
 	return galaxy
 

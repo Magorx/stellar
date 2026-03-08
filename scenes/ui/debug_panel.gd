@@ -375,7 +375,16 @@ func _build_trade_tab(planet: Planet) -> void:
 					_add_label("  %.1ft %s forwarded" % [m["amount"], item_name], DIM_COLOR, 11)
 					_add_label("    to %s (in transit)" % to_name, DIM_COLOR, 10)
 
-	if trades.is_empty() and route_moves.is_empty():
+	# Theft events
+	var thefts: Array = DebugLog.get_thefts_for(planet.id, turn)
+	if not thefts.is_empty():
+		_add_separator()
+		_add_label("THEFT", Color(1.0, 0.3, 0.3), 12)
+		for th: Dictionary in thefts:
+			var item_name := _item_name(th["item_id"])
+			_add_label("  Stole %.1ft %s (route #%d)" % [th["amount"], item_name, th["route_id"]], Color(1.0, 0.4, 0.4), 11)
+
+	if trades.is_empty() and route_moves.is_empty() and thefts.is_empty():
 		_add_label("No trades this turn", DIM_COLOR, 12)
 
 # ---- Tab 2: Converters ----

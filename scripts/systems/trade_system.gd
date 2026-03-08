@@ -66,6 +66,10 @@ static func run_trade(galaxy: Galaxy) -> void:
 			if not seller:
 				continue
 
+			# Reputation-based trade blocking
+			if _is_reputation_blocked(buyer, seller, sell.item_id):
+				continue
+
 			# Bandwidth check
 			var bw_key := "%d-%d-%s" % [buy.planet_id, sell.planet_id, buy.item_id]
 			var used: float = bandwidth_used.get(bw_key, 0.0)
@@ -103,6 +107,27 @@ static func run_trade(galaxy: Galaxy) -> void:
 			DebugLog.record_trade(buy.planet_id, sell.planet_id, sell.item_id, amount, total_cost)
 			last_cargo_moves.append({from_id = sell.planet_id, to_id = buy.planet_id, item_id = sell.item_id, amount = amount})
 
+			# Record dark trades for reputation tracking
+			# Dark items always taint both parties; trading with dark partners taints too
+			var item_def: ItemDef = GameData.items.get(sell.item_id)
+			var is_dark_item := item_def != null and item_def.is_dark
+			var buyer_is_dark := ReputationSystem.is_dark(buyer)
+			var seller_is_dark := ReputationSystem.is_dark(seller)
+			if is_dark_item or buyer_is_dark or seller_is_dark:
+				ReputationSystem.record_dark_trade(buy.planet_id, true, sell.planet_id, is_dark_item)
+				ReputationSystem.record_dark_trade(sell.planet_id, false, buy.planet_id, is_dark_item)
+
 			buy_remaining[bi] -= amount
 			sell_remaining[si] -= amount
 			bandwidth_used[bw_key] = used + amount
+
+## Check if reputation prevents trade between buyer and seller for this item.
+static func _is_reputation_blocked(buyer: Planet, seller: Planet, item_id: StringName) -> bool:
+	var item_def: ItemDef = GameData.items.get(item_id)
+	# Light planets won't buy dark items from dark planets
+	if ReputationSystem.is_light(buyer) and item_def and item_def.is_dark and ReputationSystem.is_dark(seller):
+		return true
+	# Light planets won't sell to dark planets
+	if ReputationSystem.is_light(seller) and ReputationSystem.is_dark(buyer):
+		return true
+	return false

@@ -20,23 +20,25 @@ static func load_all() -> void:
 # ---- Items ----
 
 static func _register_items() -> void:
-	_item(&"gold",          "Gold",           1.0,  false, Color(1.0, 0.85, 0.2))
-	_item(&"ore",           "Ore",            0.2,  false, Color(0.6, 0.4, 0.3))
-	_item(&"refined_metal", "Refined Metal",  0.5,  false, Color(0.7, 0.7, 0.8))
-	_item(&"cogs",          "Cogs",           0.8,  false, Color(0.6, 0.65, 0.7))
-	_item(&"machinery",     "Machinery",      2.0,  false, Color(0.4, 0.5, 0.9))
-	_item(&"crops",         "Crops",          0.3,  false, Color(0.4, 0.8, 0.2))
-	_item(&"food",          "Top-grade Food", 1.5,  false, Color(0.9, 0.6, 0.1))
-	_item(&"clones",        "Clones",         5.0,  true,  Color(0.8, 0.2, 0.5))
-	_item(&"organs",        "Organs",         3.0,  true,  Color(0.9, 0.2, 0.2))
-	_item(&"electronics",   "Electronics",    1.2,  false, Color(0.2, 0.8, 0.9))
+	_item(&"gold",            "Gold",            1.0,  false, false, Color(1.0, 0.85, 0.2))
+	_item(&"ore",             "Ore",             0.2,  false, false, Color(0.6, 0.4, 0.3))
+	_item(&"refined_metal",   "Refined Metal",   0.5,  false, false, Color(0.7, 0.7, 0.8))
+	_item(&"cogs",            "Cogs",            0.8,  false, false, Color(0.6, 0.65, 0.7))
+	_item(&"machinery",       "Machinery",       2.0,  false, false, Color(0.4, 0.5, 0.9))
+	_item(&"crops",           "Crops",           0.3,  false, false, Color(0.4, 0.8, 0.2))
+	_item(&"food",            "Top-grade Food",  1.5,  false, false, Color(0.9, 0.6, 0.1))
+	_item(&"clones",          "Clones",          5.0,  true,  true,  Color(0.8, 0.2, 0.5))
+	_item(&"organs",          "Organs",          3.0,  true,  true,  Color(0.9, 0.2, 0.2))
+	_item(&"electronics",     "Electronics",     1.2,  false, false, Color(0.2, 0.8, 0.9))
+	_item(&"trained_clones",  "Trained Clones",  8.0,  false, false, Color(0.6, 0.3, 0.7))
 
-static func _item(id: StringName, item_name: String, price: float, illegal: bool, item_color: Color = Color.WHITE) -> void:
+static func _item(id: StringName, item_name: String, price: float, illegal: bool, dark: bool, item_color: Color = Color.WHITE) -> void:
 	var d := ItemDef.new()
 	d.id = id
 	d.name = item_name
 	d.standard_price = price
 	d.is_illegal = illegal
+	d.is_dark = dark
 	d.color = item_color
 	items[id] = d
 
@@ -82,6 +84,11 @@ static func _register_converters() -> void:
 		{&"organs": 2.0, &"gold": 3.0},
 		{&"clones": 1.0},
 		{&"machinery": 20.0, &"gold": 100.0})
+
+	_converter(&"clone_trainer", "Clone Trainer",
+		{&"clones": 1.0, &"electronics": 1.0, &"gold": 2.0},
+		{&"trained_clones": 1.0},
+		{&"machinery": 10.0, &"gold": 40.0})
 
 	# Consumers (consume goods for population bonuses — no gold output)
 	_converter(&"population_center", "Population Center",

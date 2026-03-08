@@ -20,6 +20,7 @@ static var _cur_converters: Dictionary = {}
 static var _cur_governor: Dictionary = {}  # planet_id -> {extraction_ids, production_ids, buy_orders, sell_orders}
 static var _cur_inventories: Dictionary = {}  # planet_id -> {item_id -> float}
 static var _cur_route_moves: Dictionary = {}  # planet_id -> [{item_id, amount, from_id, to_id, is_delivery, gold_cost}]
+static var _cur_thefts: Dictionary = {}  # planet_id -> [{item_id, amount, route_id}]
 
 ## Call at the start of each turn.
 static func begin_turn(turn: int) -> void:
@@ -33,6 +34,7 @@ static func begin_turn(turn: int) -> void:
 	_cur_governor.clear()
 	_cur_inventories.clear()
 	_cur_route_moves.clear()
+	_cur_thefts.clear()
 
 static func _archive_turn(turn: int) -> void:
 	_history[turn] = {
@@ -42,6 +44,7 @@ static func _archive_turn(turn: int) -> void:
 		"governor": _cur_governor.duplicate(true),
 		"inventories": _cur_inventories.duplicate(true),
 		"route_moves": _cur_route_moves.duplicate(true),
+		"thefts": _cur_thefts.duplicate(true),
 	}
 	if turn not in _turn_list:
 		_turn_list.append(turn)
@@ -104,6 +107,21 @@ static func get_route_moves_for(planet_id: int, turn: int = -1) -> Array:
 		return _cur_route_moves.get(planet_id, [])
 	if _history.has(turn):
 		return _history[turn].get("route_moves", {}).get(planet_id, [])
+	return []
+
+## Record a cargo theft by an intermediary planet.
+static func record_theft(planet_id: int, item_id: StringName, amount: float, route_id: int) -> void:
+	if not _cur_thefts.has(planet_id):
+		_cur_thefts[planet_id] = []
+	_cur_thefts[planet_id].append({
+		"item_id": item_id, "amount": amount, "route_id": route_id,
+	})
+
+static func get_thefts_for(planet_id: int, turn: int = -1) -> Array:
+	if turn < 0 or turn == current_turn:
+		return _cur_thefts.get(planet_id, [])
+	if _history.has(turn):
+		return _history[turn].get("thefts", {}).get(planet_id, [])
 	return []
 
 ## Record governor decisions for a planet.
@@ -234,6 +252,7 @@ static func export_save() -> Dictionary:
 				"converters": _serialize_planet_arrays.call(h.get("converters", {})),
 				"governor": _serialize_gov.call(h.get("governor", {})),
 				"route_moves": _serialize_planet_arrays.call(h.get("route_moves", {})),
+			"thefts": _serialize_planet_arrays.call(h.get("thefts", {})),
 			}
 	# Include current turn
 	if current_turn > 0:
@@ -243,6 +262,7 @@ static func export_save() -> Dictionary:
 			"converters": _serialize_planet_arrays.call(_cur_converters),
 			"governor": _serialize_gov.call(_cur_governor),
 			"route_moves": _serialize_planet_arrays.call(_cur_route_moves),
+			"thefts": _serialize_planet_arrays.call(_cur_thefts),
 		}
 	return {"current_turn": current_turn, "turns": save_turns}
 
@@ -256,6 +276,7 @@ static func import_save(data: Dictionary) -> void:
 	_cur_governor.clear()
 	_cur_inventories.clear()
 	_cur_route_moves.clear()
+	_cur_thefts.clear()
 	current_turn = int(data.get("current_turn", 0))
 
 	# Legacy format: top-level "inventories" key
@@ -282,12 +303,14 @@ static func import_save(data: Dictionary) -> void:
 		var converters := _deserialize_planet_arrays(td.get("converters", {}))
 		var gov := _deserialize_gov(td.get("governor", {}))
 		var route_moves := _deserialize_planet_arrays(td.get("route_moves", {}))
+		var thefts := _deserialize_planet_arrays(td.get("thefts", {}))
 		if turn == current_turn:
 			_cur_inventories = inv
 			_cur_trades = trades
 			_cur_converters = converters
 			_cur_governor = gov
 			_cur_route_moves = route_moves
+			_cur_thefts = thefts
 		else:
 			_history[turn] = {
 				"snapshots": {},
@@ -296,6 +319,7 @@ static func import_save(data: Dictionary) -> void:
 				"governor": gov,
 				"inventories": inv,
 				"route_moves": route_moves,
+				"thefts": thefts,
 			}
 			_turn_list.append(turn)
 	_turn_list.sort()

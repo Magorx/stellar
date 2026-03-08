@@ -26,6 +26,7 @@ var archetype_color := Color(0.5, 0.6, 0.7)
 var _ring_count: int = 2
 var _population: float = 0.0
 var _satisfaction: float = 1.0
+var _reputation: float = 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -69,9 +70,10 @@ func _determine_archetype(converter_ids: Array[StringName]) -> void:
 		archetype_color = Color(0.5, 0.6, 0.7)
 		_ring_count = 2
 
-func update_stats(pop: float, sat: float) -> void:
+func update_stats(pop: float, sat: float, rep: float = 0.0) -> void:
 	_population = pop
 	_satisfaction = sat
+	_reputation = rep
 	queue_redraw()
 
 func set_state(current: bool, adjacent: bool) -> void:
@@ -123,11 +125,23 @@ func _draw() -> void:
 		var ring_r: float = RADIUS + 4 + 2.0 * sin(_pulse_time * PULSE_SPEED)
 		draw_arc(center, ring_r, 0, TAU, 48, Color(COLOR_CURRENT, 0.6), 1.5)
 
+	# Reputation ring: red (dark) → grey (neutral) → green (light)
+	var rep_t: float = (_reputation + 100.0) / 200.0  # 0.0 = -100, 1.0 = +100
+	var rep_color: Color
+	if rep_t >= 0.5:
+		var t: float = (rep_t - 0.5) / 0.5
+		rep_color = Color(0.5, 0.5, 0.5).lerp(Color(0.2, 0.9, 0.3), t)
+	else:
+		var t: float = rep_t / 0.5
+		rep_color = Color(0.9, 0.2, 0.2).lerp(Color(0.5, 0.5, 0.5), t)
+	var rep_alpha: float = clampf(absf(_reputation) / 100.0 * 0.5 + 0.15, 0.15, 0.65)
+	draw_arc(center, RADIUS + 2, 0, TAU, 36, Color(rep_color, rep_alpha), 2.0)
+
 	# Population & satisfaction label above
 	var font := ThemeDB.fallback_font
 	if Settings.show_population_labels:
 		var stat_font_size := 9
-		var stat_text := "Pop %.0f | Sat %.0f%%" % [_population, _satisfaction * 100.0]
+		var stat_text := "Pop %.0f | Sat %.0f%% | Rep %+.0f" % [_population, _satisfaction * 100.0, _reputation]
 		var stat_size := font.get_string_size(stat_text, HORIZONTAL_ALIGNMENT_CENTER, -1, stat_font_size)
 		var stat_pos := Vector2(center.x - stat_size.x / 2.0, -4)
 		# Color: green (>=0.8) -> yellow (~0.5) -> red (<=0.2)

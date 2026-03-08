@@ -362,7 +362,7 @@ func refresh_planet_stats() -> void:
 		var planet := _galaxy.get_planet(id)
 		var node: PlanetNode = _planet_nodes[id]
 		if planet:
-			node.update_stats(planet.population, planet.satisfaction)
+			node.update_stats(planet.population, planet.satisfaction, planet.reputation)
 	_routes_layer.queue_redraw()
 
 func animate_cargo(moves: Array[Dictionary]) -> void:

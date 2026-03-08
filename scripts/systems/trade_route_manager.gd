@@ -6,6 +6,8 @@ const ROUTE_DEFAULT_TAX_PER_HOP := 0.05  # gold per ton
 const ROUTE_CANCEL_AFTER_UNPROFITABLE := 3
 const ROUTE_MAX_PER_PLANET := 3
 const ROUTE_BANDWIDTH := 2.0  # tons per route per turn
+const THEFT_BASE_CHANCE := 0.25  # max theft probability (at reputation -100)
+const THEFT_MEMORY_TURNS := 20   # how long planets remember thieves
 
 static var last_cargo_moves: Array[Dictionary] = []
 
@@ -49,8 +51,20 @@ static func match_global_orders(galaxy: Galaxy) -> void:
 			if _has_route_for(galaxy, sell.planet_id, sell.item_id, false):
 				continue
 
-			# Find path
-			var path := find_path(galaxy, sell.planet_id, buy.planet_id)
+			# Find path (light buyers avoid dark intermediaries + known thieves)
+			var buyer_planet := galaxy.get_planet(buy.planet_id)
+			var seller_planet := galaxy.get_planet(sell.planet_id)
+			var avoid_dark := buyer_planet != null and ReputationSystem.is_light(buyer_planet)
+			# Gather known thieves from both seller and buyer (with memory decay)
+			var thieves_to_avoid: Dictionary = {}
+			for p: Planet in [buyer_planet, seller_planet]:
+				if p == null:
+					continue
+				for thief_id: int in p.known_thieves:
+					var theft_turn: int = p.known_thieves[thief_id]
+					if galaxy.current_turn - theft_turn <= THEFT_MEMORY_TURNS:
+						thieves_to_avoid[thief_id] = true
+			var path := find_path(galaxy, sell.planet_id, buy.planet_id, avoid_dark, thieves_to_avoid)
 			if path.is_empty() or path.size() - 1 > ROUTE_MAX_HOPS:
 				continue
 
@@ -88,7 +102,7 @@ static func match_global_orders(galaxy: Galaxy) -> void:
 			break
 
 ## BFS shortest path from from_id to to_id. Returns Array[int] of planet IDs.
-static func find_path(galaxy: Galaxy, from_id: int, to_id: int) -> Array[int]:
+static func find_path(galaxy: Galaxy, from_id: int, to_id: int, avoid_dark: bool = false, avoid_ids: Dictionary = {}) -> Array[int]:
 	if from_id == to_id:
 		return [from_id]
 	var visited := {from_id: -1}  # planet_id -> parent_id
@@ -100,6 +114,14 @@ static func find_path(galaxy: Galaxy, from_id: int, to_id: int) -> Array[int]:
 			continue
 		for adj_id: int in planet.adjacent_ids:
 			if visited.has(adj_id):
+				continue
+			# Skip dark intermediaries if avoid_dark (but allow destination)
+			if avoid_dark and adj_id != to_id:
+				var adj_planet := galaxy.get_planet(adj_id)
+				if adj_planet and ReputationSystem.is_dark(adj_planet):
+					continue
+			# Skip known thieves (but allow destination)
+			if adj_id != to_id and avoid_ids.has(adj_id):
 				continue
 			visited[adj_id] = current
 			if adj_id == to_id:
@@ -185,6 +207,16 @@ static func execute_routes(galaxy: Galaxy) -> void:
 					_unreserve(from_planet, route.item_id, cargo)
 					continue
 
+			# Theft check for intermediaries (not seller or buyer)
+			if from_id != route.seller_planet_id and from_id != route.buyer_planet_id:
+				var stolen: float = _try_theft(from_planet, route, actual, seller, buyer, galaxy)
+				if stolen >= 0.1:
+					actual = snapped(actual - stolen, 0.1)
+					if actual < 0.1:
+						route.cargo_in_transit[from_id] = 0.0
+						_unreserve(from_planet, route.item_id, cargo)
+						continue
+
 			# Move cargo
 			from_planet.inventory.remove(route.item_id, actual)
 			_unreserve(from_planet, route.item_id, actual)
@@ -242,6 +274,10 @@ static func evaluate_routes(galaxy: Galaxy) -> void:
 	for route in galaxy.trade_routes:
 		if not route.active:
 			continue
+		# Count recent theft events as unprofitable turns
+		for entry: Dictionary in route.theft_log:
+			if entry["turn"] == galaxy.current_turn:
+				route.turns_unprofitable += 1
 		if route.turns_unprofitable >= ROUTE_CANCEL_AFTER_UNPROFITABLE:
 			_cancel_route(route, galaxy)
 			print("Route #%d cancelled (unprofitable %d turns)" % [route.id, route.turns_unprofitable])
@@ -318,6 +354,74 @@ static func _has_route_for(galaxy: Galaxy, planet_id: int, item_id: StringName, 
 		if not is_buyer and route.seller_planet_id == planet_id:
 			return true
 	return false
+
+## Governor-driven theft decision for an intermediary planet. Returns amount stolen (0 if no theft).
+static func _try_theft(mid: Planet, route: TradeRoute, cargo: float, seller: Planet, buyer: Planet, galaxy: Galaxy) -> float:
+	# --- Step 1: How useful is this item to the planet? ---
+	var item_id: StringName = route.item_id
+	var item_value: float = PlanetGovernor._get_item_value(item_id)
+	var stock: float = mid.inventory.get_amount(item_id)
+	# Need score: high when planet has low stock of a valuable item
+	# Checks buy orders — if governor already wants this item, theft is tempting
+	var has_buy_order := false
+	if mid.turn_plan:
+		for order: TradeOrder in mid.turn_plan.buy_orders:
+			if order.item_id == item_id:
+				has_buy_order = true
+				break
+	# Also check if item feeds a local converter
+	var feeds_converter := false
+	for conv: ConverterDef in mid.get_producers():
+		if conv.inputs.has(item_id):
+			feeds_converter = true
+			break
+	# Desire score: 0.0 (don't want) to 1.0 (desperately want)
+	var desire := 0.0
+	if has_buy_order:
+		desire += 0.5
+	if feeds_converter and stock < 5.0:
+		desire += 0.3
+	if stock < 2.0 and item_value >= 1.0:
+		desire += 0.2
+	desire = clampf(desire, 0.0, 1.0)
+	# No desire = no theft (governor sees no point)
+	if desire < 0.1:
+		return 0.0
+
+	# --- Step 2: Willingness based on reputation ---
+	# Base willingness: dark planets willing, light planets almost never
+	var willingness: float = THEFT_BASE_CHANCE * (1.0 - mid.reputation / 100.0) * 0.5
+	# Cross-alignment modifier
+	var route_is_light := seller.reputation > 0.0 or buyer.reputation > 0.0
+	var route_is_dark := seller.reputation < 0.0 or buyer.reputation < 0.0
+	if mid.reputation < 0.0 and route_is_light:
+		willingness *= 1.5  # dark steals from light more
+	elif mid.reputation > 0.0 and route_is_dark:
+		willingness *= 1.3  # light steals from dark
+	elif (mid.reputation < 0.0 and route_is_dark) or (mid.reputation > 0.0 and route_is_light):
+		willingness *= 0.7  # same alignment — less likely
+
+	# --- Step 3: Final theft chance = willingness * desire ---
+	var chance: float = clampf(willingness * desire, 0.0, 0.8)
+	if randf() >= chance:
+		return 0.0
+
+	# --- Step 4: Steal proportional to need ---
+	var fraction: float = randf_range(0.2, 0.5)
+	var stolen: float = snapped(cargo * fraction, 0.1)
+	if stolen < 0.1:
+		return 0.0
+	# Stolen goods become unreserved inventory (free to use)
+	_unreserve(mid, route.item_id, stolen)
+	# Record theft
+	ReputationSystem.record_theft(mid.id)
+	DebugLog.record_theft(mid.id, route.item_id, stolen, route.id)
+	route.theft_log.append({turn = galaxy.current_turn, planet_id = mid.id, amount = stolen})
+	# Notify seller and buyer
+	seller.known_thieves[mid.id] = galaxy.current_turn
+	buyer.known_thieves[mid.id] = galaxy.current_turn
+	print("THEFT: %s stole %.1ft %s from route #%d (desire=%.2f)" % [mid.planet_name, stolen, route.item_id, route.id, desire])
+	return stolen
 
 static func _path_names(path: Array, galaxy: Galaxy) -> String:
 	var names: Array[String] = []

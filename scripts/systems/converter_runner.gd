@@ -41,6 +41,11 @@ static func run_production(planet: Planet, production_ids: Array[StringName]) ->
 		else:
 			if _run_once(planet, converter):
 				_wear_converter(planet, conv_id)
+				# Track dark production for reputation system
+				for out_id: StringName in converter.outputs:
+					if GameData.items.has(out_id) and GameData.items[out_id].is_dark:
+						ReputationSystem.record_dark_production(planet.id)
+						break
 				DebugLog.record_converter(planet.id, converter.name, converter.inputs.duplicate(), converter.outputs.duplicate(), false, {})
 
 static func _wear_converter(planet: Planet, conv_id: StringName) -> void:
