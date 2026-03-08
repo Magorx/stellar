@@ -211,6 +211,9 @@ static func execute_routes(galaxy: Galaxy) -> void:
 					route.turns_unprofitable += 1
 				else:
 					route.turns_unprofitable = 0
+				# Log delivery for both sender and receiver
+				DebugLog.record_route_move(from_id, route.item_id, actual, from_id, to_id, true, cost)
+				DebugLog.record_route_move(to_id, route.item_id, actual, from_id, to_id, true, cost)
 				print("Route #%d delivered %.1ft %s to %s for %.1f$" % [
 					route.id, actual, route.item_id,
 					to_planet.planet_name, cost])
@@ -219,6 +222,9 @@ static func execute_routes(galaxy: Galaxy) -> void:
 				to_planet.inventory.add(route.item_id, actual)
 				_reserve(to_planet, route.item_id, actual)
 				route.cargo_in_transit[to_id] = route.cargo_in_transit.get(to_id, 0.0) + actual
+				# Log transit hop for both planets
+				DebugLog.record_route_move(from_id, route.item_id, actual, from_id, to_id, false, 0.0)
+				DebugLog.record_route_move(to_id, route.item_id, actual, from_id, to_id, false, 0.0)
 
 		# Seller loads new cargo for this turn
 		var load_amount: float = minf(route.amount_per_turn, seller.inventory.get_amount(route.item_id))

@@ -246,18 +246,31 @@ static func _plan_sell_orders(planet: Planet, galaxy: Galaxy, plan: TurnPlan) ->
 
 ## Estimate how much of each item the planet consumes per turn
 ## (population wishes + converter inputs).
+## Wish consumption is distributed across tiers based on current inventory,
+## matching how PopulationSystem actually consumes (best tier first, fallback to lower).
 static func _estimate_consumption(planet: Planet) -> Dictionary:
 	var consumption := {}  # StringName -> float
-	# Wish consumption
+	# Wish consumption — distribute across tiers based on available stock
 	for wish_entry: Dictionary in planet.civ_wishes:
 		var wish_def: WishDef = GameData.wishes.get(wish_entry["wish_id"])
 		if not wish_def:
 			continue
 		var per_turn: float = wish_entry["amount_per_pop"] * planet.population
-		# Spread across tiers (assume top tier consumed first)
-		if not wish_def.tiers.is_empty():
+		var remaining := per_turn
+		for tier_item_id: StringName in wish_def.tiers:
+			if remaining < 0.1:
+				break
+			var available := planet.inventory.get_amount(tier_item_id)
+			var reserved: float = planet.route_reserved.get(tier_item_id, 0.0)
+			available = maxf(0.0, available - reserved)
+			var take: float = minf(remaining, available)
+			if take >= 0.1:
+				consumption[tier_item_id] = consumption.get(tier_item_id, 0.0) + take
+				remaining -= take
+		# If no tier has enough stock, attribute remaining to top tier (optimistic)
+		if remaining >= 0.1 and not wish_def.tiers.is_empty():
 			var top_id: StringName = wish_def.tiers[0]
-			consumption[top_id] = consumption.get(top_id, 0.0) + per_turn
+			consumption[top_id] = consumption.get(top_id, 0.0) + remaining
 	# Converter input consumption
 	for conv: ConverterDef in planet.get_producers():
 		for input_id: StringName in conv.inputs:

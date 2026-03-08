@@ -59,6 +59,8 @@ static func _consume_and_get_satisfaction(planet: Planet) -> Array:
 			if remaining < 0.1:
 				break
 			var available := planet.inventory.get_amount(tier_item_id)
+			var reserved: float = planet.route_reserved.get(tier_item_id, 0.0)
+			available = maxf(0.0, available - reserved)
 			if available < 0.1:
 				continue
 			var take: float = snapped(minf(remaining, available), 0.1)

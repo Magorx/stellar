@@ -155,45 +155,100 @@ func _draw_trade_routes(canvas: CanvasItem) -> void:
 		return
 	var font := ThemeDB.fallback_font
 	var font_size := 9
-	# Track how many routes per edge (max 2: one above, one below)
-	var edge_counts: Dictionary = {}  # edge_key -> int (0 or 1)
+
+	# --- Phase 1: Collect active routes and their edge usage ---
+	# Each entry: { route, item_def, edges: [{ edge_key, side_char, hop_from, hop_to }] }
+	var route_infos: Array[Dictionary] = []
 	for route: TradeRoute in _galaxy.trade_routes:
 		if not route.active:
 			continue
 		var item_def: ItemDef = GameData.items.get(route.item_id)
 		if not item_def:
 			continue
+		var edges: Array[Dictionary] = []
+		for i in range(route.path.size() - 1):
+			var a: int = route.path[i]
+			var b: int = route.path[i + 1]
+			var lo := mini(a, b)
+			var hi := maxi(a, b)
+			var side_char := "f" if a == lo else "b"
+			edges.append({"edge_key": "%d-%d" % [lo, hi], "side_char": side_char, "hop_from": a, "hop_to": b})
+		if not edges.is_empty():
+			route_infos.append({"route": route, "item_def": item_def, "edges": edges})
+
+	# --- Phase 2: Greedy lane assignment ---
+	# edge_lanes: "edge_key:side_char" -> Array of occupied lane indices
+	var edge_lanes: Dictionary = {}
+	# route_lane[i] = assigned lane for route_infos[i]
+	var route_lanes: Array[int] = []
+	for info: Dictionary in route_infos:
+		# Find the lowest lane free on ALL edges of this route (per side)
+		var lane := 0
+		while true:
+			var fits := true
+			for e: Dictionary in info["edges"]:
+				var key: String = e["edge_key"] + ":" + e["side_char"]
+				var taken: Array = edge_lanes.get(key, [])
+				if lane in taken:
+					fits = false
+					break
+			if fits:
+				break
+			lane += 1
+		route_lanes.append(lane)
+		# Record lane as occupied on all edges
+		for e: Dictionary in info["edges"]:
+			var key: String = e["edge_key"] + ":" + e["side_char"]
+			if not edge_lanes.has(key):
+				edge_lanes[key] = []
+			edge_lanes[key].append(lane)
+
+	# --- Phase 3: Determine outermost lane per edge-side for labeling ---
+	# outermost_lane: "edge_key:side_char" -> max lane index
+	var outermost_lane: Dictionary = {}
+	for key: String in edge_lanes:
+		var lanes: Array = edge_lanes[key]
+		var max_lane := 0
+		for l: int in lanes:
+			if l > max_lane:
+				max_lane = l
+		outermost_lane[key] = max_lane
+
+	# --- Phase 4: Draw ---
+	for ri in route_infos.size():
+		var info: Dictionary = route_infos[ri]
+		var route: TradeRoute = info["route"]
+		var item_def: ItemDef = info["item_def"]
+		var lane: int = route_lanes[ri]
 		var route_color := Color(item_def.color, 0.5)
 		var label_text := "%s %.1ft @%.1f$" % [item_def.name, route.amount_per_turn, route.agreed_price]
 		var label_color := Color(item_def.color, 0.8)
-		var label_edge_idx := 0
-		for i in range(route.path.size() - 1):
-			var from_node: PlanetNode = _planet_nodes.get(route.path[i])
-			var to_node: PlanetNode = _planet_nodes.get(route.path[i + 1])
+		var label_drawn := false
+		for e: Dictionary in info["edges"]:
+			var from_node: PlanetNode = _planet_nodes.get(e["hop_from"])
+			var to_node: PlanetNode = _planet_nodes.get(e["hop_to"])
 			if not from_node or not to_node:
 				continue
 			var from_pos := from_node.get_center()
 			var to_pos := to_node.get_center()
-			var lo := mini(route.path[i], route.path[i + 1])
-			var hi := maxi(route.path[i], route.path[i + 1])
-			var edge_key := "%d-%d" % [lo, hi]
-			# Determine side by flow direction: lo->hi goes above, hi->lo goes below
-			var goes_forward := route.path[i] == lo
-			var side_key := edge_key + ("f" if goes_forward else "b")
-			if edge_counts.has(side_key):
-				continue  # Already have a route on this side of this edge
-			var total: int = edge_counts.get(edge_key + "f", 0) + edge_counts.get(edge_key + "b", 0)
-			if total >= 2:
-				continue
-			edge_counts[side_key] = 1
-			var side := -1.0 if goes_forward else 1.0
-			var edge_dir := (to_pos - from_pos).normalized()
-			var edge_perp := edge_dir.rotated(PI / 2.0)
-			var offset := edge_perp * side * 4.0
+			var flow_dir := (to_pos - from_pos).normalized()
+			# Canonical perpendicular: always based on lo→hi direction for consistent sides
+			var canonical_perp: Vector2
+			if e["side_char"] == "f":
+				# Route goes lo→hi, so flow_dir IS canonical
+				canonical_perp = flow_dir.rotated(PI / 2.0)
+			else:
+				# Route goes hi→lo, so canonical is the reverse
+				canonical_perp = (-flow_dir).rotated(PI / 2.0)
+			var side := -1.0 if e["side_char"] == "f" else 1.0
+			var edge_dir := flow_dir
+			var edge_perp := flow_dir.rotated(PI / 2.0)
+			var dist := 4.0 + lane * 4.0
+			var offset := canonical_perp * side * dist
 			var p0 := from_pos + offset
 			var p1 := to_pos + offset
 			canvas.draw_line(p0, p1, route_color, 1.5)
-			# Arrow at midpoint — clear directional chevron
+			# Arrow
 			var mid := (p0 + p1) * 0.5
 			var arrow_size := 5.0
 			var arrow_tip := mid + edge_dir * arrow_size
@@ -201,23 +256,25 @@ func _draw_trade_routes(canvas: CanvasItem) -> void:
 			var arrow_left := arrow_base + edge_perp * arrow_size * 0.5
 			var arrow_right := arrow_base - edge_perp * arrow_size * 0.5
 			canvas.draw_colored_polygon(PackedVector2Array([arrow_tip, arrow_left, arrow_right]), route_color)
-			# Label aligned along the edge, snug against the line
-			if i == label_edge_idx:
-				var angle := edge_dir.angle()
-				var flipped := angle > PI / 2.0 or angle < -PI / 2.0
-				if flipped:
-					angle += PI
-				# Place label just outside the route line (line is at side*4, add 2px gap)
-				var nudge := side * 6.0 if not flipped else side * 6.0
-				# For text below the line, account for font ascent
-				if (side > 0.0) != flipped:
-					nudge += side * font_size * 0.8
-				var label_pos := mid + edge_perp * nudge
-				var text_size := font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-				# Center text along the edge direction (in rotated space, shift left by half width)
-				canvas.draw_set_transform(label_pos, angle)
-				canvas.draw_string(font, Vector2(-text_size.x * 0.5, 0), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_color)
-				canvas.draw_set_transform(Vector2.ZERO, 0.0)
+			# Label: only on first eligible edge, only if this is the outermost route on this side
+			if not label_drawn:
+				var side_key: String = e["edge_key"] + ":" + e["side_char"]
+				if outermost_lane.get(side_key, -1) == lane:
+					label_drawn = true
+					var angle := edge_dir.angle()
+					var flipped := angle > PI / 2.0 or angle < -PI / 2.0
+					if flipped:
+						angle += PI
+					# Nudge label just outside the line
+					var label_dist := dist + 2.0
+					var nudge := side * label_dist
+					if (side > 0.0) != flipped:
+						nudge += side * font_size * 0.8
+					var label_pos := mid + canonical_perp * nudge
+					var text_size := font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+					canvas.draw_set_transform(label_pos, angle)
+					canvas.draw_string(font, Vector2(-text_size.x * 0.5, 0), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_color)
+					canvas.draw_set_transform(Vector2.ZERO, 0.0)
 
 func _draw_dashed_line(canvas: CanvasItem, from: Vector2, to: Vector2, color: Color, width: float, dash: float, gap: float) -> void:
 	var dir := (to - from)

@@ -186,6 +186,10 @@ func _ensure_checkboxes() -> void:
 		cb.add_theme_font_size_override("font_size", 9)
 		var color: Color = RESOURCE_COLORS.get(item_id, Color.WHITE)
 		cb.add_theme_color_override("font_color", color)
+		cb.add_theme_color_override("font_pressed_color", color)
+		cb.add_theme_color_override("font_hover_pressed_color", color)
+		cb.add_theme_color_override("font_hover_color", color)
+		cb.add_theme_color_override("font_focus_color", color)
 		var iid := item_id  # capture for lambda
 		cb.toggled.connect(func(on: bool) -> void:
 			_selected_items[iid] = on

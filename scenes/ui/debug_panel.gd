@@ -325,10 +325,6 @@ func _build_trade_tab(planet: Planet) -> void:
 	var turn := _get_viewed_turn()
 	var trades: Array = DebugLog.get_trades_for(planet.id, turn)
 
-	if trades.is_empty():
-		_add_label("No trades this turn", DIM_COLOR, 12)
-		return
-
 	var buys: Array = []
 	var sells: Array = []
 	for t: Dictionary in trades:
@@ -354,6 +350,33 @@ func _build_trade_tab(planet: Planet) -> void:
 			var partner := _planet_name(t["partner_id"])
 			_add_label("  %.1ft %s  %.1f$" % [t["amount"], item_name, t["gold_cost"]], TEXT_COLOR, 11)
 			_add_label("    to %s" % partner, DIM_COLOR, 10)
+
+	# Route cargo moves
+	var route_moves: Array = DebugLog.get_route_moves_for(planet.id, turn)
+	if not route_moves.is_empty():
+		_add_separator()
+		_add_label("ROUTE TRANSPORT", HEADER_COLOR, 12)
+		for m: Dictionary in route_moves:
+			var item_name := _item_name(m["item_id"])
+			var from_name := _planet_name(m["from_id"])
+			var to_name := _planet_name(m["to_id"])
+			if m["is_delivery"]:
+				if m["to_id"] == planet.id:
+					_add_label("  %.1ft %s received  %.1f$" % [m["amount"], item_name, m["gold_cost"]], TEXT_COLOR, 11)
+					_add_label("    from %s" % from_name, DIM_COLOR, 10)
+				else:
+					_add_label("  %.1ft %s delivered  %.1f$" % [m["amount"], item_name, m["gold_cost"]], TEXT_COLOR, 11)
+					_add_label("    to %s" % to_name, DIM_COLOR, 10)
+			else:
+				if m["to_id"] == planet.id:
+					_add_label("  %.1ft %s arrived" % [m["amount"], item_name], DIM_COLOR, 11)
+					_add_label("    from %s (in transit)" % from_name, DIM_COLOR, 10)
+				else:
+					_add_label("  %.1ft %s forwarded" % [m["amount"], item_name], DIM_COLOR, 11)
+					_add_label("    to %s (in transit)" % to_name, DIM_COLOR, 10)
+
+	if trades.is_empty() and route_moves.is_empty():
+		_add_label("No trades this turn", DIM_COLOR, 12)
 
 # ---- Tab 2: Converters ----
 

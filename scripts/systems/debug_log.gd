@@ -19,6 +19,7 @@ static var _cur_trades: Dictionary = {}
 static var _cur_converters: Dictionary = {}
 static var _cur_governor: Dictionary = {}  # planet_id -> {extraction_ids, production_ids, buy_orders, sell_orders}
 static var _cur_inventories: Dictionary = {}  # planet_id -> {item_id -> float}
+static var _cur_route_moves: Dictionary = {}  # planet_id -> [{item_id, amount, from_id, to_id, is_delivery, gold_cost}]
 
 ## Call at the start of each turn.
 static func begin_turn(turn: int) -> void:
@@ -31,6 +32,7 @@ static func begin_turn(turn: int) -> void:
 	_cur_converters.clear()
 	_cur_governor.clear()
 	_cur_inventories.clear()
+	_cur_route_moves.clear()
 
 static func _archive_turn(turn: int) -> void:
 	_history[turn] = {
@@ -39,6 +41,7 @@ static func _archive_turn(turn: int) -> void:
 		"converters": _cur_converters.duplicate(true),
 		"governor": _cur_governor.duplicate(true),
 		"inventories": _cur_inventories.duplicate(true),
+		"route_moves": _cur_route_moves.duplicate(true),
 	}
 	if turn not in _turn_list:
 		_turn_list.append(turn)
@@ -85,6 +88,23 @@ static func record_converter(planet_id: int, converter_name: String, inputs: Dic
 		"is_consumer": is_consumer,
 		"bonuses": bonuses.duplicate(),
 	})
+
+## Record a route cargo move (hop or delivery) relevant to a planet.
+static func record_route_move(planet_id: int, item_id: StringName, amount: float, from_id: int, to_id: int, is_delivery: bool, gold_cost: float) -> void:
+	if not _cur_route_moves.has(planet_id):
+		_cur_route_moves[planet_id] = []
+	_cur_route_moves[planet_id].append({
+		"item_id": item_id, "amount": amount,
+		"from_id": from_id, "to_id": to_id,
+		"is_delivery": is_delivery, "gold_cost": gold_cost,
+	})
+
+static func get_route_moves_for(planet_id: int, turn: int = -1) -> Array:
+	if turn < 0 or turn == current_turn:
+		return _cur_route_moves.get(planet_id, [])
+	if _history.has(turn):
+		return _history[turn].get("route_moves", {}).get(planet_id, [])
+	return []
 
 ## Record governor decisions for a planet.
 static func record_governor(planet_id: int, extraction_ids: Array[StringName], production_ids: Array[StringName], buy_orders: Array, sell_orders: Array, repair_ids: Array[StringName] = []) -> void:
@@ -154,32 +174,79 @@ static func get_inventory_history() -> Dictionary:
 		result[current_turn] = _cur_inventories
 	return result
 
-## Export full state for saving. Only inventories are saved (for graphs).
+## Export full state for saving.
 static func export_save() -> Dictionary:
-	# Archive current turn so it's included
-	var save_history: Dictionary = {}
-	for turn: int in _turn_list:
-		if _history.has(turn) and _history[turn].has("inventories"):
-			var inv_data: Dictionary = {}
-			var invs: Dictionary = _history[turn]["inventories"]
-			for pid in invs:
-				var items: Dictionary = {}
-				for item_id in invs[pid]:
-					items[str(item_id)] = invs[pid][item_id]
-				inv_data[str(pid)] = items
-			save_history[str(turn)] = inv_data
-	# Include current turn
-	if current_turn > 0 and not _cur_inventories.is_empty():
-		var inv_data: Dictionary = {}
-		for pid in _cur_inventories:
+	var save_turns: Dictionary = {}
+	# Helper: serialize inventories {pid -> {item_id -> float}}
+	var _serialize_inv := func(invs: Dictionary) -> Dictionary:
+		var out: Dictionary = {}
+		for pid in invs:
 			var items: Dictionary = {}
-			for item_id in _cur_inventories[pid]:
-				items[str(item_id)] = _cur_inventories[pid][item_id]
-			inv_data[str(pid)] = items
-		save_history[str(current_turn)] = inv_data
-	return {"current_turn": current_turn, "inventories": save_history}
+			for item_id in invs[pid]:
+				items[str(item_id)] = invs[pid][item_id]
+			out[str(pid)] = items
+		return out
+	# Helper: serialize planet-keyed array-of-dicts (trades, converters, route_moves)
+	# StringName values in dicts get converted to String
+	var _serialize_planet_arrays := func(src: Dictionary) -> Dictionary:
+		var out: Dictionary = {}
+		for pid in src:
+			var arr: Array = []
+			for entry: Dictionary in src[pid]:
+				var e: Dictionary = {}
+				for k: String in entry:
+					var v = entry[k]
+					e[k] = str(v) if v is StringName else v
+				arr.append(e)
+			out[str(pid)] = arr
+		return out
+	# Helper: serialize governor {pid -> {extraction_ids, production_ids, ...}}
+	var _serialize_gov := func(src: Dictionary) -> Dictionary:
+		var out: Dictionary = {}
+		for pid in src:
+			var gov: Dictionary = src[pid]
+			var g: Dictionary = {}
+			for k: String in gov:
+				var v = gov[k]
+				if v is Array:
+					var arr: Array = []
+					for item in v:
+						if item is Dictionary:
+							var d: Dictionary = {}
+							for dk: String in item:
+								var dv = item[dk]
+								d[dk] = str(dv) if dv is StringName else dv
+							arr.append(d)
+						else:
+							arr.append(str(item) if item is StringName else item)
+					g[k] = arr
+				else:
+					g[k] = str(v) if v is StringName else v
+			out[str(pid)] = g
+		return out
 
-## Import saved state, restoring inventory history for graphs.
+	for turn: int in _turn_list:
+		if _history.has(turn):
+			var h: Dictionary = _history[turn]
+			save_turns[str(turn)] = {
+				"inventories": _serialize_inv.call(h.get("inventories", {})),
+				"trades": _serialize_planet_arrays.call(h.get("trades", {})),
+				"converters": _serialize_planet_arrays.call(h.get("converters", {})),
+				"governor": _serialize_gov.call(h.get("governor", {})),
+				"route_moves": _serialize_planet_arrays.call(h.get("route_moves", {})),
+			}
+	# Include current turn
+	if current_turn > 0:
+		save_turns[str(current_turn)] = {
+			"inventories": _serialize_inv.call(_cur_inventories),
+			"trades": _serialize_planet_arrays.call(_cur_trades),
+			"converters": _serialize_planet_arrays.call(_cur_converters),
+			"governor": _serialize_gov.call(_cur_governor),
+			"route_moves": _serialize_planet_arrays.call(_cur_route_moves),
+		}
+	return {"current_turn": current_turn, "turns": save_turns}
+
+## Import saved state.
 static func import_save(data: Dictionary) -> void:
 	_history.clear()
 	_turn_list.clear()
@@ -188,20 +255,104 @@ static func import_save(data: Dictionary) -> void:
 	_cur_converters.clear()
 	_cur_governor.clear()
 	_cur_inventories.clear()
+	_cur_route_moves.clear()
 	current_turn = int(data.get("current_turn", 0))
-	var inv_history: Dictionary = data.get("inventories", {})
-	for turn_str: String in inv_history:
+
+	# Legacy format: top-level "inventories" key
+	if data.has("inventories") and not data.has("turns"):
+		var inv_history: Dictionary = data["inventories"]
+		for turn_str: String in inv_history:
+			var turn := int(turn_str)
+			var inv_data := _deserialize_inv(inv_history[turn_str])
+			if turn == current_turn:
+				_cur_inventories = inv_data
+			else:
+				_history[turn] = {"snapshots": {}, "trades": {}, "converters": {}, "governor": {}, "inventories": inv_data, "route_moves": {}}
+				_turn_list.append(turn)
+		_turn_list.sort()
+		return
+
+	# New format: per-turn "turns" dict
+	var turns_data: Dictionary = data.get("turns", {})
+	for turn_str: String in turns_data:
 		var turn := int(turn_str)
-		var inv_data: Dictionary = {}
-		for pid_str: String in inv_history[turn_str]:
-			var pid := int(pid_str)
-			var items: Dictionary = {}
-			for item_id_str: String in inv_history[turn_str][pid_str]:
-				items[StringName(item_id_str)] = float(inv_history[turn_str][pid_str][item_id_str])
-			inv_data[pid] = items
+		var td: Dictionary = turns_data[turn_str]
+		var inv := _deserialize_inv(td.get("inventories", {}))
+		var trades := _deserialize_planet_arrays(td.get("trades", {}))
+		var converters := _deserialize_planet_arrays(td.get("converters", {}))
+		var gov := _deserialize_gov(td.get("governor", {}))
+		var route_moves := _deserialize_planet_arrays(td.get("route_moves", {}))
 		if turn == current_turn:
-			_cur_inventories = inv_data
+			_cur_inventories = inv
+			_cur_trades = trades
+			_cur_converters = converters
+			_cur_governor = gov
+			_cur_route_moves = route_moves
 		else:
-			_history[turn] = {"snapshots": {}, "trades": {}, "converters": {}, "governor": {}, "inventories": inv_data}
+			_history[turn] = {
+				"snapshots": {},
+				"trades": trades,
+				"converters": converters,
+				"governor": gov,
+				"inventories": inv,
+				"route_moves": route_moves,
+			}
 			_turn_list.append(turn)
 	_turn_list.sort()
+
+# ---- Deserialization helpers ----
+
+static func _deserialize_inv(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for pid_str: String in src:
+		var pid := int(pid_str)
+		var items: Dictionary = {}
+		for item_id_str: String in src[pid_str]:
+			items[StringName(item_id_str)] = float(src[pid_str][item_id_str])
+		out[pid] = items
+	return out
+
+static func _deserialize_planet_arrays(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for pid_str: String in src:
+		var pid := int(pid_str)
+		var arr: Array = []
+		for entry in src[pid_str]:
+			var e: Dictionary = {}
+			for k: String in entry:
+				var v = entry[k]
+				if k == "item_id" or k == "wish_id":
+					e[k] = StringName(str(v))
+				else:
+					e[k] = v
+			arr.append(e)
+		out[pid] = arr
+	return out
+
+static func _deserialize_gov(src: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for pid_str: String in src:
+		var pid := int(pid_str)
+		var gov: Dictionary = src[pid_str]
+		var g: Dictionary = {}
+		for k: String in gov:
+			var v = gov[k]
+			if v is Array:
+				var arr: Array = []
+				for item in v:
+					if item is Dictionary:
+						var d: Dictionary = {}
+						for dk: String in item:
+							var dv = item[dk]
+							if dk == "item_id":
+								d[dk] = StringName(str(dv))
+							else:
+								d[dk] = dv
+						arr.append(d)
+					else:
+						arr.append(StringName(str(item)))
+				g[k] = arr
+			else:
+				g[k] = v
+		out[pid] = g
+	return out
