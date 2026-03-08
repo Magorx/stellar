@@ -419,6 +419,17 @@ func _build_governor_tab(planet: Planet) -> void:
 			_add_label("  %s" % cname, TEXT_COLOR, 11)
 	_add_separator()
 
+	# Repairs
+	var rep_ids: Array = gov.get("repair_ids", [])
+	if not rep_ids.is_empty():
+		_add_label("REPAIRS (%d)" % rep_ids.size(), WARN_COLOR, 12)
+		for cid in rep_ids:
+			var cname: String = str(cid)
+			if GameData.converters.has(StringName(cid)):
+				cname = GameData.converters[StringName(cid)].name
+			_add_label("  %s" % cname, WARN_COLOR, 11)
+		_add_separator()
+
 	# Production
 	var prod_ids: Array = gov.get("production_ids", [])
 	_add_label("PRODUCTION (%d)" % prod_ids.size(), HEADER_COLOR, 12)

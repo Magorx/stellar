@@ -164,16 +164,22 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 			wrapper.clip_contents = true
 			wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_converters_container.add_child(wrapper)
+			var dur: float = planet.converter_durability.get(c.id, ConverterRunner.DURABILITY_MAX)
+			var dur_color := HEADER_COLOR
+			if dur <= 0.0:
+				dur_color = LOSS_COLOR
+			elif dur <= PlanetGovernor.REPAIR_THRESHOLD:
+				dur_color = Color(1.0, 0.85, 0.3, 0.9)
 			var lbl := Label.new()
-			lbl.text = "  %s %s" % ["\u2699", c.name]
-			lbl.add_theme_color_override("font_color", HEADER_COLOR)
+			lbl.text = "  %s %s  %.0f%%" % ["\u2699", c.name, dur]
+			lbl.add_theme_color_override("font_color", dur_color)
 			lbl.add_theme_font_size_override("font_size", 12)
-			lbl.tooltip_text = _build_recipe_tooltip(c)
+			lbl.tooltip_text = _build_recipe_tooltip(c, planet)
 			lbl.mouse_filter = Control.MOUSE_FILTER_STOP
 			wrapper.add_child(lbl)
 			lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-func _build_recipe_tooltip(c: ConverterDef) -> String:
+func _build_recipe_tooltip(c: ConverterDef, planet: Planet = null) -> String:
 	var parts: PackedStringArray = []
 	if c.inputs.is_empty():
 		parts.append("Generates per turn:")
@@ -191,6 +197,20 @@ func _build_recipe_tooltip(c: ConverterDef) -> String:
 		var name: String = item_def.name if item_def else str(item_id)
 		outputs_str.append("  %.1ft %s" % [c.outputs[item_id], name])
 	parts.append("\n".join(outputs_str))
+	# Durability & repair info
+	if planet:
+		var dur: float = planet.converter_durability.get(c.id, ConverterRunner.DURABILITY_MAX)
+		parts.append("")
+		parts.append("Durability: %.0f%%  (-%.0f/run)" % [dur, c.durability_loss])
+		var repair_parts: PackedStringArray = []
+		for item_id: StringName in c.creation_cost:
+			var cost: float = snapped(c.creation_cost[item_id] * c.repair_cost, 0.1)
+			if cost > 0.0:
+				var item_def: ItemDef = GameData.items.get(item_id)
+				var iname: String = item_def.name if item_def else str(item_id)
+				repair_parts.append("%.1f %s" % [cost, iname])
+		if not repair_parts.is_empty():
+			parts.append("Repair: " + ", ".join(repair_parts))
 	return "\n".join(parts)
 
 func _make_row(parent: Node, fixed_height: bool = false) -> HBoxContainer:

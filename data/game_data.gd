@@ -45,12 +45,12 @@ static func _register_converters() -> void:
 	_converter(&"mine", "Mine",
 		{},
 		{&"ore": 2.0},
-		{&"cogs": 5.0, &"gold": 10.0})
+		{&"cogs": 5.0, &"gold": 10.0}, 2.0)
 
 	_converter(&"farm", "Farm",
 		{},
 		{&"crops": 3.0},
-		{&"cogs": 3.0, &"gold": 5.0})
+		{&"cogs": 3.0, &"gold": 5.0}, 2.0)
 	
 	_converter(&"ore_refinery", "Ore Refinery",
 		{&"ore": 4.0, &"gold": 1.0},
@@ -103,13 +103,15 @@ static func _register_converters() -> void:
 		{},
 		{&"machinery": 8.0, &"gold": 30.0})
 
-static func _converter(id: StringName, conv_name: String, inputs: Dictionary, outputs: Dictionary, cost: Dictionary) -> void:
+static func _converter(id: StringName, conv_name: String, inputs: Dictionary, outputs: Dictionary, cost: Dictionary, dur_loss: float = 5.0, rep_cost: float = 0.2) -> void:
 	var d := ConverterDef.new()
 	d.id = id
 	d.name = conv_name
 	d.inputs = inputs
 	d.outputs = outputs
 	d.creation_cost = cost
+	d.durability_loss = dur_loss
+	d.repair_cost = rep_cost
 	converters[id] = d
 
 # ---- Wishes ----

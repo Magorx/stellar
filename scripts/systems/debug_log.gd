@@ -87,7 +87,7 @@ static func record_converter(planet_id: int, converter_name: String, inputs: Dic
 	})
 
 ## Record governor decisions for a planet.
-static func record_governor(planet_id: int, extraction_ids: Array[StringName], production_ids: Array[StringName], buy_orders: Array, sell_orders: Array) -> void:
+static func record_governor(planet_id: int, extraction_ids: Array[StringName], production_ids: Array[StringName], buy_orders: Array, sell_orders: Array, repair_ids: Array[StringName] = []) -> void:
 	var buys: Array = []
 	for o in buy_orders:
 		buys.append({"item_id": o.item_id, "amount": o.amount, "price": o.price})
@@ -97,6 +97,7 @@ static func record_governor(planet_id: int, extraction_ids: Array[StringName], p
 	_cur_governor[planet_id] = {
 		"extraction_ids": Array(extraction_ids),
 		"production_ids": Array(production_ids),
+		"repair_ids": Array(repair_ids),
 		"buy_orders": buys,
 		"sell_orders": sells,
 	}

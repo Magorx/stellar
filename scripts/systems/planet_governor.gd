@@ -16,7 +16,7 @@ const BASE_BUY_HIGH := 1.3     # rich planet's bid
 const BASE_SELL_LOW := 0.75    # ask when buyers are poor
 const BASE_SELL_HIGH := 1.35   # ask when buyers are rich
 
-const REPAIR_THRESHOLD := 30.0  # governor repairs below this durability
+const REPAIR_THRESHOLD := 50.0  # governor repairs below this durability
 
 ## Result of plan_turn(). Consumed by TurnManager to drive extraction/production,
 ## and by TradeSystem to match orders.
@@ -58,15 +58,16 @@ static func evaluate_relay_request(planet: Planet, _route, galaxy: Galaxy) -> Di
 static func _plan_repairs(planet: Planet, plan: TurnPlan) -> void:
 	for conv_id: StringName in planet.converter_ids:
 		var conv: ConverterDef = GameData.converters.get(conv_id)
-		if not conv or conv.is_generator():
+		if not conv:
 			continue
 		var durability: float = planet.converter_durability.get(conv_id, ConverterRunner.DURABILITY_MAX)
 		if durability > REPAIR_THRESHOLD:
 			continue
 		# Check if planet can afford repair
 		var can_afford := true
+		var frac: float = conv.repair_cost
 		for item_id: StringName in conv.creation_cost:
-			var cost: float = snapped(conv.creation_cost[item_id] * ConverterRunner.REPAIR_COST_FRACTION, 0.1)
+			var cost: float = snapped(conv.creation_cost[item_id] * frac, 0.1)
 			if cost > 0.0 and planet.inventory.get_amount(item_id) < cost:
 				can_afford = false
 				break
@@ -80,6 +81,8 @@ static func _plan_extraction(planet: Planet, plan: TurnPlan) -> void:
 	# Score by total output market value, run highest value first
 	var scored: Array[Dictionary] = []
 	for gen: ConverterDef in generators:
+		if planet.converter_durability.get(gen.id, ConverterRunner.DURABILITY_MAX) <= 0.0:
+			continue
 		var overstocked := false
 		var value := 0.0
 		for item_id: StringName in gen.outputs:
@@ -186,13 +189,14 @@ static func _plan_buy_orders(planet: Planet, plan: TurnPlan) -> void:
 	# 2. Repair material needs
 	for conv_id: StringName in planet.converter_ids:
 		var conv: ConverterDef = GameData.converters.get(conv_id)
-		if not conv or conv.is_generator():
+		if not conv:
 			continue
 		var durability: float = planet.converter_durability.get(conv_id, ConverterRunner.DURABILITY_MAX)
 		if durability > REPAIR_THRESHOLD:
 			continue
+		var rep_frac: float = conv.repair_cost
 		for item_id: StringName in conv.creation_cost:
-			var cost: float = snapped(conv.creation_cost[item_id] * ConverterRunner.REPAIR_COST_FRACTION, 0.1)
+			var cost: float = snapped(conv.creation_cost[item_id] * rep_frac, 0.1)
 			if cost <= 0.0:
 				continue
 			var have: float = planet.inventory.get_amount(item_id)

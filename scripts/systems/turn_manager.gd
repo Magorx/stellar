@@ -21,7 +21,7 @@ static func execute_turn(galaxy: Galaxy) -> int:
 	# Planning phase: each governor produces a TurnPlan
 	for planet: Planet in galaxy.get_all_planets():
 		planet.turn_plan = PlanetGovernor.plan_turn(planet, galaxy)
-		DebugLog.record_governor(planet.id, planet.turn_plan.extraction_ids, planet.turn_plan.production_ids, planet.turn_plan.buy_orders, planet.turn_plan.sell_orders)
+		DebugLog.record_governor(planet.id, planet.turn_plan.extraction_ids, planet.turn_plan.production_ids, planet.turn_plan.buy_orders, planet.turn_plan.sell_orders, planet.turn_plan.repair_ids)
 
 	# Route Matching phase: create new trade routes from global orders
 	TradeRouteManager.match_global_orders(galaxy)
