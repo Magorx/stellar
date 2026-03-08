@@ -100,14 +100,21 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 		var item_def: ItemDef = GameData.items.get(item_id)
 		if not item_def:
 			continue
-		if not planet.is_item_legal(item_id):
-			continue
+		var is_legal := planet.is_item_legal(item_id)
 		var amount: float = planet.inventory.get_amount(item_id)
 		var buy_price := PriceCalculator.get_buy_price(planet, item_id, player.salesman)
 		var sell_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman)
 		var display_name: String = item_def.name
 
 		var row := _make_row(_items_container, true)
+
+		if not is_legal:
+			# Show embargoed/illegal items in red with no trade buttons
+			_add_cell(row, display_name, LOSS_COLOR, 100, 12)
+			_add_cell(row, "%.1f" % amount, LOSS_COLOR, 50, 12)
+			_add_cell(row, "BAN", LOSS_COLOR, 45, 12)
+			_add_cell(row, "BAN", LOSS_COLOR, 45, 12)
+			continue
 
 		# Item name
 		_add_cell(row, display_name, TEXT_COLOR, 100, 12)

@@ -92,6 +92,7 @@ static func generate(rng: RandomNumberGenerator = null) -> Galaxy:
 		var arch: Dictionary = ARCHETYPES[arch_key]
 		for cid: StringName in arch["converters"]:
 			planet.converter_ids.append(cid)
+			planet.converter_durability[cid] = ConverterRunner.DURABILITY_MAX
 		for item_id: StringName in arch["stock"]:
 			planet.inventory.add(item_id, arch["stock"][item_id])
 

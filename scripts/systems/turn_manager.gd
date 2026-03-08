@@ -26,6 +26,12 @@ static func execute_turn(galaxy: Galaxy) -> int:
 	# Route Matching phase: create new trade routes from global orders
 	TradeRouteManager.match_global_orders(galaxy)
 
+	# Repair phase: fix degraded converters before production
+	for planet: Planet in galaxy.get_all_planets():
+		if planet.turn_plan:
+			for conv_id: StringName in planet.turn_plan.repair_ids:
+				ConverterRunner.repair_converter(planet, conv_id)
+
 	# Extraction phase: run generators approved by governor
 	for planet: Planet in galaxy.get_all_planets():
 		if planet.turn_plan:

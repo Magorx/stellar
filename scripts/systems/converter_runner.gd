@@ -9,6 +9,11 @@ const CONSUMER_BONUSES := {
 	&"luxury_market": {"tax_bonus": 0.15},
 }
 
+# Durability system
+const DURABILITY_MAX := 100.0
+const DURABILITY_LOSS_PER_RUN := 5.0
+const REPAIR_COST_FRACTION := 0.2
+
 ## Run extraction for converters specified by the governor plan.
 static func run_extraction(planet: Planet, extraction_ids: Array[StringName]) -> void:
 	for conv_id: StringName in extraction_ids:
@@ -23,12 +28,40 @@ static func run_production(planet: Planet, production_ids: Array[StringName]) ->
 	for conv_id: StringName in production_ids:
 		if not GameData.converters.has(conv_id):
 			continue
+		# Skip broken converters
+		if planet.converter_durability.get(conv_id, DURABILITY_MAX) <= 0.0:
+			continue
 		var converter: ConverterDef = GameData.converters[conv_id]
 		if CONSUMER_BONUSES.has(converter.id):
 			_run_consumer(planet, converter)
+			_wear_converter(planet, conv_id)
 		else:
 			if _run_once(planet, converter):
+				_wear_converter(planet, conv_id)
 				DebugLog.record_converter(planet.id, converter.name, converter.inputs.duplicate(), converter.outputs.duplicate(), false, {})
+
+static func _wear_converter(planet: Planet, conv_id: StringName) -> void:
+	var current: float = planet.converter_durability.get(conv_id, DURABILITY_MAX)
+	planet.converter_durability[conv_id] = maxf(current - DURABILITY_LOSS_PER_RUN, 0.0)
+
+## Repair a converter: deduct fraction of creation_cost, restore durability to max.
+## Returns true if repair succeeded.
+static func repair_converter(planet: Planet, conv_id: StringName) -> bool:
+	if not GameData.converters.has(conv_id):
+		return false
+	var converter: ConverterDef = GameData.converters[conv_id]
+	# Check planet can afford repair cost
+	for item_id: StringName in converter.creation_cost:
+		var cost: float = snapped(converter.creation_cost[item_id] * REPAIR_COST_FRACTION, 0.1)
+		if cost > 0.0 and planet.inventory.get_amount(item_id) < cost:
+			return false
+	# Deduct cost
+	for item_id: StringName in converter.creation_cost:
+		var cost: float = snapped(converter.creation_cost[item_id] * REPAIR_COST_FRACTION, 0.1)
+		if cost > 0.0:
+			planet.inventory.remove(item_id, cost)
+	planet.converter_durability[conv_id] = DURABILITY_MAX
+	return true
 
 static func _run_once(planet: Planet, converter: ConverterDef) -> bool:
 	if not converter.can_run(planet.inventory.get_all_items()):

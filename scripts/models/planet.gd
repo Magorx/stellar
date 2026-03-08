@@ -26,6 +26,7 @@ var manual_pricing_enabled: bool = false
 var price_overrides: Dictionary = {}  # item_id -> float (governor-set prices)
 var favour: Dictionary = {}  # planet_id -> float (gained by relaying for free)
 var route_reserved: Dictionary = {}  # item_id -> float (earmarked for trade routes)
+var converter_durability: Dictionary = {}  # converter_id -> float (0.0-100.0)
 
 func _init() -> void:
 	inventory = Inventory.new()

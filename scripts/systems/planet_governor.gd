@@ -5,23 +5,32 @@ extends RefCounted
 ## Stateless: recalculates every turn from current planet state.
 
 const OVERSTOCK_THRESHOLD := 20.0
-const BUY_PREMIUM := 1.15
-const SELL_DISCOUNT := 0.85
 const BUFFER_TURNS := 2.0
 const ROUTE_MAX_PER_PLANET := 3
 const RICH_GOLD_THRESHOLD := 50.0  # above this, planet charges tax; below, relays free for favour
+
+# Wealth-aware pricing: buy/sell multipliers scale with gold reserves
+const GOLD_REFERENCE := 50.0   # "average" gold level for pricing
+const BASE_BUY_LOW := 0.7      # broke planet's bid
+const BASE_BUY_HIGH := 1.3     # rich planet's bid
+const BASE_SELL_LOW := 0.75    # ask when buyers are poor
+const BASE_SELL_HIGH := 1.35   # ask when buyers are rich
+
+const REPAIR_THRESHOLD := 30.0  # governor repairs below this durability
 
 ## Result of plan_turn(). Consumed by TurnManager to drive extraction/production,
 ## and by TradeSystem to match orders.
 class TurnPlan:
 	var extraction_ids: Array[StringName] = []  # converter ids to run
 	var production_ids: Array[StringName] = []  # converter ids to run (ordered by profit)
+	var repair_ids: Array[StringName] = []      # converter ids to repair
 	var buy_orders: Array[TradeOrder] = []
 	var sell_orders: Array[TradeOrder] = []
 
 ## Main entry point: analyze planet state and produce a plan for this turn.
 static func plan_turn(planet: Planet, galaxy: Galaxy) -> TurnPlan:
 	var plan := TurnPlan.new()
+	_plan_repairs(planet, plan)
 	_plan_extraction(planet, plan)
 	_plan_production(planet, plan)
 	_plan_trade(planet, galaxy, plan)
@@ -43,6 +52,26 @@ static func evaluate_relay_request(planet: Planet, _route, galaxy: Galaxy) -> Di
 	if gold >= RICH_GOLD_THRESHOLD:
 		return {"accept": true, "tax": 0.05}
 	return {"accept": true, "tax": 0.0}
+
+# ---- Repairs ----
+
+static func _plan_repairs(planet: Planet, plan: TurnPlan) -> void:
+	for conv_id: StringName in planet.converter_ids:
+		var conv: ConverterDef = GameData.converters.get(conv_id)
+		if not conv or conv.is_generator():
+			continue
+		var durability: float = planet.converter_durability.get(conv_id, ConverterRunner.DURABILITY_MAX)
+		if durability > REPAIR_THRESHOLD:
+			continue
+		# Check if planet can afford repair
+		var can_afford := true
+		for item_id: StringName in conv.creation_cost:
+			var cost: float = snapped(conv.creation_cost[item_id] * ConverterRunner.REPAIR_COST_FRACTION, 0.1)
+			if cost > 0.0 and planet.inventory.get_amount(item_id) < cost:
+				can_afford = false
+				break
+		if can_afford:
+			plan.repair_ids.append(conv_id)
 
 # ---- Extraction ----
 
@@ -77,6 +106,10 @@ static func _plan_production(planet: Planet, plan: TurnPlan) -> void:
 			locally_consumed[input_id] = true
 
 	for conv: ConverterDef in producers:
+		# Skip broken converters
+		if planet.converter_durability.get(conv.id, ConverterRunner.DURABILITY_MAX) <= 0.0:
+			continue
+
 		if ConverterRunner.CONSUMER_BONUSES.has(conv.id):
 			# Consumer converters: always run if inputs available (utility > 0)
 			if conv.can_run(planet.inventory.get_all_items()):
@@ -125,7 +158,7 @@ static func _plan_production(planet: Planet, plan: TurnPlan) -> void:
 
 static func _plan_trade(planet: Planet, galaxy: Galaxy, plan: TurnPlan) -> void:
 	_plan_buy_orders(planet, plan)
-	_plan_sell_orders(planet, plan)
+	_plan_sell_orders(planet, galaxy, plan)
 
 static func _plan_buy_orders(planet: Planet, plan: TurnPlan) -> void:
 	# 1. Population wish needs (2-turn buffer)
@@ -142,16 +175,43 @@ static func _plan_buy_orders(planet: Planet, plan: TurnPlan) -> void:
 		if total_have >= target:
 			continue
 		var deficit: float = snapped(target - total_have, 0.1)
-		# Buy best tier first
+		# Buy all tiers (best first) so fallback items can be sourced if top tier unavailable
 		for tier_item_id: StringName in wish_def.tiers:
 			if deficit < 0.1:
 				break
 			var market := PriceCalculator.get_market_price(planet, tier_item_id)
-			var buy_price: float = snapped(market * BUY_PREMIUM, 0.1)
+			var buy_price: float = snapped(market * _get_buy_multiplier(planet), 0.1)
 			plan.buy_orders.append(TradeOrder.create(tier_item_id, deficit, buy_price, planet.id, true))
-			break  # only buy top tier for now
 
-	# 2. Converter input needs (2-run buffer)
+	# 2. Repair material needs
+	for conv_id: StringName in planet.converter_ids:
+		var conv: ConverterDef = GameData.converters.get(conv_id)
+		if not conv or conv.is_generator():
+			continue
+		var durability: float = planet.converter_durability.get(conv_id, ConverterRunner.DURABILITY_MAX)
+		if durability > REPAIR_THRESHOLD:
+			continue
+		for item_id: StringName in conv.creation_cost:
+			var cost: float = snapped(conv.creation_cost[item_id] * ConverterRunner.REPAIR_COST_FRACTION, 0.1)
+			if cost <= 0.0:
+				continue
+			var have: float = planet.inventory.get_amount(item_id)
+			if have >= cost:
+				continue
+			var deficit: float = snapped(cost - have, 0.1)
+			var market := PriceCalculator.get_market_price(planet, item_id)
+			var buy_price: float = snapped(market * _get_buy_multiplier(planet), 0.1)
+			var merged := false
+			for existing: TradeOrder in plan.buy_orders:
+				if existing.item_id == item_id:
+					existing.amount = maxf(existing.amount, deficit)
+					existing.price = maxf(existing.price, buy_price)
+					merged = true
+					break
+			if not merged:
+				plan.buy_orders.append(TradeOrder.create(item_id, deficit, buy_price, planet.id, true))
+
+	# 3. Converter input needs (2-run buffer)
 	for conv: ConverterDef in planet.get_producers():
 		for input_id: StringName in conv.inputs:
 			var required: float = conv.inputs[input_id] * BUFFER_TURNS
@@ -160,7 +220,7 @@ static func _plan_buy_orders(planet: Planet, plan: TurnPlan) -> void:
 				continue
 			var deficit: float = snapped(required - have, 0.1)
 			var market := PriceCalculator.get_market_price(planet, input_id)
-			var buy_price: float = snapped(market * BUY_PREMIUM, 0.1)
+			var buy_price: float = snapped(market * _get_buy_multiplier(planet), 0.1)
 			# Check if we already have a buy order for this item, merge
 			var merged := false
 			for existing: TradeOrder in plan.buy_orders:
@@ -172,7 +232,7 @@ static func _plan_buy_orders(planet: Planet, plan: TurnPlan) -> void:
 			if not merged:
 				plan.buy_orders.append(TradeOrder.create(input_id, deficit, buy_price, planet.id, true))
 
-static func _plan_sell_orders(planet: Planet, plan: TurnPlan) -> void:
+static func _plan_sell_orders(planet: Planet, galaxy: Galaxy, plan: TurnPlan) -> void:
 	# Calculate consumption per turn for each item
 	var consumption := _estimate_consumption(planet)
 
@@ -188,7 +248,7 @@ static func _plan_sell_orders(planet: Planet, plan: TurnPlan) -> void:
 		if surplus < 0.1:
 			continue
 		var market := PriceCalculator.get_market_price(planet, item_id)
-		var sell_price: float = snapped(market * SELL_DISCOUNT, 0.1)
+		var sell_price: float = snapped(market * _get_sell_multiplier(planet, item_id, galaxy), 0.1)
 		plan.sell_orders.append(TradeOrder.create(item_id, surplus, sell_price, planet.id, false))
 
 ## Estimate how much of each item the planet consumes per turn
@@ -236,6 +296,25 @@ static func _mark_global_orders(planet: Planet, galaxy: Galaxy, plan: TurnPlan) 
 			if can_fill:
 				break
 		order.is_global = not can_fill
+
+## Buy multiplier based on own wealth: rich planets bid aggressively, poor planets lowball.
+static func _get_buy_multiplier(planet: Planet) -> float:
+	var gold: float = planet.inventory.get_amount(&"gold")
+	var ratio: float = clampf(gold / GOLD_REFERENCE, 0.0, 2.0)
+	return BASE_BUY_LOW + (BASE_BUY_HIGH - BASE_BUY_LOW) * ratio / 2.0
+
+## Sell multiplier based on best buyer's wealth: charge more if buyers are rich.
+static func _get_sell_multiplier(planet: Planet, item_id: StringName, galaxy: Galaxy) -> float:
+	var best_buyer_gold := 0.0
+	for adj: Planet in galaxy.get_adjacent_planets(planet.id):
+		if adj.turn_plan:
+			for buy: TradeOrder in adj.turn_plan.buy_orders:
+				if buy.item_id == item_id:
+					var adj_gold: float = adj.inventory.get_amount(&"gold")
+					best_buyer_gold = maxf(best_buyer_gold, adj_gold)
+					break
+	var ratio: float = clampf(best_buyer_gold / GOLD_REFERENCE, 0.0, 2.0)
+	return BASE_SELL_LOW + (BASE_SELL_HIGH - BASE_SELL_LOW) * ratio / 2.0
 
 ## Simple item value: standard price from GameData.
 static func _get_item_value(item_id: StringName) -> float:
