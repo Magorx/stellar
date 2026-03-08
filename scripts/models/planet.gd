@@ -55,6 +55,14 @@ func get_producers() -> Array[ConverterDef]:
 			result.append(c)
 	return result
 
+## Returns true if this planet has a wish that includes the given item.
+func desires_item(item_id: StringName) -> bool:
+	for wish_entry: Dictionary in civ_wishes:
+		var wish_def: WishDef = GameData.wishes.get(wish_entry["wish_id"])
+		if wish_def and item_id in wish_def.tiers:
+			return true
+	return false
+
 func is_item_legal(item_id: StringName) -> bool:
 	if laws.has(item_id) and laws[item_id].has("legal_override"):
 		var override = laws[item_id]["legal_override"]

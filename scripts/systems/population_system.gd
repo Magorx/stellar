@@ -10,15 +10,8 @@ const DECAY_RATES := {
 	&"crops": 0.10,
 	&"food": 0.05,
 	&"organs": 0.15,
-	&"trained_clones": 0.05,
+	&"medicine": 0.05,
 }
-
-# Trained clones constants
-const CLONE_POP_PER_UNIT := 0.8       # Effective population per trained_clone
-const CLONE_GOLD_UPKEEP := 0.5        # Gold per trained_clone per turn
-const CLONE_METAL_UPKEEP := 0.2       # Refined metal per trained_clone per turn
-const CLONE_UNMAINTAINED_DECAY := 0.15 # Decay rate when maintenance unpaid
-const CLONE_TAX_MULTIPLIER := 0.05    # +5% tax multiplier per trained_clone (multiplicative bonus on all tax)
 
 ## Process population for a single planet: consume goods, collect taxes, grow/decline, decay perishables.
 static func process_population(planet: Planet) -> void:
@@ -28,7 +21,7 @@ static func process_population(planet: Planet) -> void:
 	var fulfillments: Array = result[1]
 	planet.satisfaction = sat
 	var tax_income := _collect_taxes(planet, sat)
-	tax_income += _process_trained_clones(planet)
+	_consume_consumables(planet)
 	var old_pop := planet.population
 	_apply_growth(planet, sat)
 	_decay_perishables(planet)
@@ -60,8 +53,9 @@ static func _consume_and_get_satisfaction(planet: Planet) -> Array:
 		if required < 0.1:
 			required = 0.1
 
-		# Consume tiers best-first until required is met
-		var total_consumed := 0.0
+		# Consume tiers best-first until required satisfaction is met.
+		# tier_multipliers: 1t of item satisfies (multiplier) units of the wish.
+		var total_satisfied := 0.0
 		var consumed_items: Array = []
 		var remaining := required
 		for tier_item_id: StringName in wish_def.tiers:
@@ -72,15 +66,18 @@ static func _consume_and_get_satisfaction(planet: Planet) -> Array:
 			available = maxf(0.0, available - reserved)
 			if available < 0.1:
 				continue
-			var take: float = snapped(minf(remaining, available), 0.1)
+			var mult: float = wish_def.tier_multipliers.get(tier_item_id, 1.0)
+			var tons_needed: float = remaining / mult
+			var take: float = snapped(minf(tons_needed, available), 0.1)
 			if take > 0.0:
 				planet.inventory.remove(tier_item_id, take)
-				total_consumed += take
-				remaining -= take
+				var satisfied: float = take * mult
+				total_satisfied += satisfied
+				remaining -= satisfied
 				consumed_items.append({"item_id": tier_item_id, "amount": take})
 
-		var fulfillment: float = total_consumed / required if required > 0.0 else 1.0
-		fulfillments.append({"wish_id": wish_id, "consumed": total_consumed, "required": required, "consumed_items": consumed_items})
+		var fulfillment: float = total_satisfied / required if required > 0.0 else 1.0
+		fulfillments.append({"wish_id": wish_id, "consumed": total_satisfied, "required": required, "consumed_items": consumed_items})
 
 		if wish_def.is_primary:
 			primary_fulfillment = fulfillment
@@ -97,14 +94,39 @@ static func _consume_and_get_satisfaction(planet: Planet) -> Array:
 static func _collect_taxes(planet: Planet, sat: float) -> float:
 	var tax_bonus: float = planet.converter_bonuses.get("tax_bonus", 0.0)
 	var tax_rate: float = TAX_PER_POP + tax_bonus
-	var base_income: float = planet.population * tax_rate * sat
-	# Trained clones multiply total tax income
-	var clone_stock := planet.inventory.get_amount(&"trained_clones")
-	var clone_mult: float = 1.0 + clone_stock * CLONE_TAX_MULTIPLIER
-	var income: float = snapped(base_income * clone_mult, 0.1)
+	var income: float = snapped(planet.population * tax_rate * sat, 0.1)
 	if income > 0.0:
 		planet.inventory.add(&"gold", income)
 	return income
+
+## Consume consumable items from inventory and apply their effects.
+static func _consume_consumables(planet: Planet) -> void:
+	# Population Boost: +1 cur and max population
+	var pop_boost := planet.inventory.get_amount(&"population_boost")
+	if pop_boost >= 1.0:
+		var units: float = floorf(pop_boost)
+		planet.inventory.remove(&"population_boost", units)
+		planet.population += units
+		planet.base_max_population += units
+		planet.max_population += units
+
+	# Tax Boost: +0.15 tax_bonus per unit
+	var tax_boost := planet.inventory.get_amount(&"tax_boost")
+	if tax_boost >= 1.0:
+		var units: float = floorf(tax_boost)
+		planet.inventory.remove(&"tax_boost", units)
+		var current_bonus: float = planet.converter_bonuses.get("tax_bonus", 0.0)
+		planet.converter_bonuses["tax_bonus"] = current_bonus + units * 0.15
+
+	# Bandwidth Boost: +1.0 route_bandwidth per unit
+	var bw_boost := planet.inventory.get_amount(&"bandwidth_boost")
+	if bw_boost >= 1.0:
+		var units: float = floorf(bw_boost)
+		planet.inventory.remove(&"bandwidth_boost", units)
+		var current_bw: float = planet.converter_bonuses.get("route_bandwidth", 0.0)
+		planet.converter_bonuses["route_bandwidth"] = current_bw + units * 1.0
+
+	# Transcendence: stockpiled for now (end-game goal, effect TBD)
 
 ## Grow or decline population based on satisfaction.
 static func _apply_growth(planet: Planet, sat: float) -> void:
@@ -113,39 +135,10 @@ static func _apply_growth(planet: Planet, sat: float) -> void:
 	planet.population = clampf(planet.population + delta, MIN_POPULATION, planet.max_population)
 	planet.population = snapped(planet.population, 0.1)
 
-## Process trained clones: collect taxes from clone workforce, deduct maintenance. Returns clone tax income.
-static func _process_trained_clones(planet: Planet) -> float:
-	var clone_stock := planet.inventory.get_amount(&"trained_clones")
-	if clone_stock < 0.1:
-		return 0.0
-
-	var gold_needed: float = snapped(clone_stock * CLONE_GOLD_UPKEEP, 0.1)
-	var metal_needed: float = snapped(clone_stock * CLONE_METAL_UPKEEP, 0.1)
-	var gold_have := planet.inventory.get_amount(&"gold")
-	var metal_have := planet.inventory.get_amount(&"refined_metal")
-
-	if gold_have >= gold_needed and metal_have >= metal_needed:
-		# Full maintenance — pay costs, collect taxes
-		planet.inventory.remove(&"gold", gold_needed)
-		planet.inventory.remove(&"refined_metal", metal_needed)
-		var clone_pop: float = clone_stock * CLONE_POP_PER_UNIT
-		var income: float = snapped(clone_pop * TAX_PER_POP * planet.satisfaction, 0.1)
-		if income > 0.0:
-			planet.inventory.add(&"gold", income)
-		return income
-	else:
-		# Can't pay maintenance — accelerated decay (handled in _decay_perishables override)
-		planet.converter_bonuses["_clone_unmaintained"] = 1.0
-		return 0.0
-
 ## Decay perishable goods.
 static func _decay_perishables(planet: Planet) -> void:
 	for item_id: StringName in DECAY_RATES:
 		var rate: float = DECAY_RATES[item_id]
-		# Unmaintained trained clones decay faster
-		if item_id == &"trained_clones" and planet.converter_bonuses.get("_clone_unmaintained", 0.0) > 0.0:
-			rate = CLONE_UNMAINTAINED_DECAY
-			planet.converter_bonuses.erase("_clone_unmaintained")
 		var stock := planet.inventory.get_amount(item_id)
 		if stock <= 0.0:
 			continue

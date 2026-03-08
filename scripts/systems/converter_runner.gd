@@ -1,13 +1,9 @@
 class_name ConverterRunner
 extends RefCounted
 
-# Consumer converters apply bonuses instead of producing gold
-const CONSUMER_BONUSES := {
-	&"population_center": {"max_pop": 5.0},
-	&"construction_yard": {"max_pop": 3.0},
-	&"military_base": {"tax_bonus": 0.1},
-	&"luxury_market": {"tax_bonus": 0.15},
-}
+# No consumer bonuses — consumables are now tradeable items
+# produced by assembler converters and consumed via planet actions.
+const CONSUMER_BONUSES := {}
 
 # Durability system
 const DURABILITY_MAX := 100.0
@@ -41,9 +37,9 @@ static func run_production(planet: Planet, production_ids: Array[StringName]) ->
 		else:
 			if _run_once(planet, converter):
 				_wear_converter(planet, conv_id)
-				# Track dark production for reputation system
+				# Track illegal production for reputation system
 				for out_id: StringName in converter.outputs:
-					if GameData.items.has(out_id) and GameData.items[out_id].is_dark:
+					if GameData.items.has(out_id) and GameData.items[out_id].is_illegal:
 						ReputationSystem.record_dark_production(planet.id)
 						break
 				DebugLog.record_converter(planet.id, converter.name, converter.inputs.duplicate(), converter.outputs.duplicate(), false, {})

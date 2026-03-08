@@ -71,8 +71,7 @@ func _ready() -> void:
 	# Give player resources for testing upgrades
 	player.inventory.capacity = 999.0  # temp boost so adds don't fail
 	player.inventory.add(&"gold", 200.0)
-	player.inventory.add(&"refined_metal", 20.0)
-	player.inventory.add(&"cogs", 10.0)
+	player.inventory.add(&"metal", 20.0)
 	player.inventory.add(&"machinery", 20.0)
 	player.inventory.add(&"electronics", 20.0)
 	player.inventory.add(&"food", 10.0)

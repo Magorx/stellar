@@ -11,14 +11,20 @@ const ROW_HEIGHT := 22
 const RESOURCE_COLORS: Dictionary = {
 	&"gold": Color(1.0, 0.85, 0.2),
 	&"ore": Color(0.65, 0.45, 0.25),
-	&"refined_metal": Color(0.75, 0.78, 0.82),
-	&"cogs": Color(1.0, 0.6, 0.15),
-	&"machinery": Color(0.3, 0.55, 1.0),
+	&"metal": Color(0.75, 0.78, 0.82),
+	&"chemicals": Color(0.3, 0.9, 0.6),
 	&"crops": Color(0.3, 0.85, 0.3),
-	&"food": Color(1.0, 0.3, 0.3),
-	&"clones": Color(0.7, 0.3, 1.0),
+	&"food": Color(0.9, 0.6, 0.1),
+	&"drugs": Color(0.8, 0.2, 0.8),
+	&"fuel": Color(0.9, 0.5, 0.1),
+	&"machinery": Color(0.3, 0.55, 1.0),
+	&"weapons": Color(0.9, 0.3, 0.3),
 	&"organs": Color(1.0, 0.5, 0.7),
+	&"top_grade_food": Color(1.0, 0.8, 0.2),
+	&"medicine": Color(0.2, 0.7, 0.9),
 	&"electronics": Color(0.2, 0.9, 0.9),
+	&"clones": Color(0.7, 0.3, 1.0),
+	&"drones": Color(0.5, 0.5, 0.7),
 }
 
 # Tab state

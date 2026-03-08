@@ -18,7 +18,7 @@ static var ship_tiers: Array[Dictionary] = [
 		"cargo_capacity": 50.0,
 		"speed": 1.0,
 		"cost_gold": 25.0,
-		"cost_items": {&"refined_metal": 5.0, &"cogs": 3.0},
+		"cost_items": {&"metal": 5.0},
 	},
 	{
 		"tier": 2,
@@ -26,7 +26,7 @@ static var ship_tiers: Array[Dictionary] = [
 		"cargo_capacity": 65.0,
 		"speed": 1.0,
 		"cost_gold": 60.0,
-		"cost_items": {&"refined_metal": 10.0, &"machinery": 3.0},
+		"cost_items": {&"metal": 10.0, &"machinery": 3.0},
 	},
 	{
 		"tier": 3,

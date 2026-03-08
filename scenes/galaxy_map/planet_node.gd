@@ -43,7 +43,7 @@ func setup(p_id: int, p_name: String, map_position: Vector2, converter_ids: Arra
 func _determine_archetype(converter_ids: Array[StringName]) -> void:
 	var has_mine := &"mine" in converter_ids
 	var has_farm := &"farm" in converter_ids
-	var has_refinery := &"ore_refinery" in converter_ids or &"cog_factory" in converter_ids
+	var has_refinery := &"smelter" in converter_ids or &"machine_works" in converter_ids
 	var has_hightech := &"machine_works" in converter_ids or &"electronics_lab" in converter_ids
 	var has_food := &"food_processor" in converter_ids
 	var has_clone := &"clone_vat" in converter_ids
@@ -137,14 +137,27 @@ func _draw() -> void:
 	var rep_alpha: float = clampf(absf(_reputation) / 100.0 * 0.5 + 0.15, 0.15, 0.65)
 	draw_arc(center, RADIUS + 2, 0, TAU, 36, Color(rep_color, rep_alpha), 2.0)
 
-	# Population & satisfaction label above
+	# Population & satisfaction & reputation labels above
 	var font := ThemeDB.fallback_font
 	if Settings.show_population_labels:
 		var stat_font_size := 9
-		var stat_text := "Pop %.0f | Sat %.0f%% | Rep %+.0f" % [_population, _satisfaction * 100.0, _reputation]
-		var stat_size := font.get_string_size(stat_text, HORIZONTAL_ALIGNMENT_CENTER, -1, stat_font_size)
-		var stat_pos := Vector2(center.x - stat_size.x / 2.0, -4)
-		# Color: green (>=0.8) -> yellow (~0.5) -> red (<=0.2)
+		var pop_text := "%.0f" % _population
+		var sat_text := "%.0f%%" % (_satisfaction * 100.0)
+		var rep_text := "%+.0f" % _reputation
+		var sep := " | "
+		var full_text := pop_text + sep + sat_text + sep + rep_text
+		var full_size := font.get_string_size(full_text, HORIZONTAL_ALIGNMENT_CENTER, -1, stat_font_size)
+		var x_cursor: float = center.x - full_size.x / 2.0
+		var y_pos: float = -4.0
+		# Population: green
+		var pop_color := Color(0.2, 0.85, 0.3, 0.85)
+		draw_string(font, Vector2(x_cursor, y_pos), pop_text, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, pop_color)
+		x_cursor += font.get_string_size(pop_text, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size).x
+		# Separator
+		var sep_color := Color(0.6, 0.6, 0.6, 0.5)
+		draw_string(font, Vector2(x_cursor, y_pos), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, sep_color)
+		x_cursor += font.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size).x
+		# Satisfaction: red-yellow-green based on value
 		var sat_color: Color
 		if _satisfaction >= 0.5:
 			var t: float = (_satisfaction - 0.5) / 0.5
@@ -153,7 +166,22 @@ func _draw() -> void:
 			var t: float = _satisfaction / 0.5
 			sat_color = Color(0.9, 0.2, 0.2).lerp(Color(0.9, 0.9, 0.2), t)
 		sat_color.a = 0.85
-		draw_string(font, stat_pos, stat_text, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, sat_color)
+		draw_string(font, Vector2(x_cursor, y_pos), sat_text, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, sat_color)
+		x_cursor += font.get_string_size(sat_text, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size).x
+		# Separator
+		draw_string(font, Vector2(x_cursor, y_pos), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, sep_color)
+		x_cursor += font.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size).x
+		# Reputation: red-yellow-green based on value (-100..+100)
+		var rep_t2: float = (_reputation + 100.0) / 200.0
+		var rep_label_color: Color
+		if rep_t2 >= 0.5:
+			var t: float = (rep_t2 - 0.5) / 0.5
+			rep_label_color = Color(0.9, 0.9, 0.2).lerp(Color(0.2, 0.9, 0.3), t)
+		else:
+			var t: float = rep_t2 / 0.5
+			rep_label_color = Color(0.9, 0.2, 0.2).lerp(Color(0.9, 0.9, 0.2), t)
+		rep_label_color.a = 0.85
+		draw_string(font, Vector2(x_cursor, y_pos), rep_text, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, rep_label_color)
 
 	# Label below
 	var font_size := 11

@@ -74,7 +74,7 @@ static func _create_event(planet: Planet, event_type: StringName) -> String:
 	# Pick a random non-gold item
 	var item_ids: Array = []
 	for id: StringName in GameData.items:
-		if id != &"gold":
+		if id != &"gold" and not GameData.items[id].is_consumable:
 			item_ids.append(id)
 	var item_id: StringName = item_ids[randi() % item_ids.size()]
 	var item_name: String = GameData.items[item_id].name

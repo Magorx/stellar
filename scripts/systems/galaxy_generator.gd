@@ -17,6 +17,12 @@ const ARCHETYPE_POPULATION := {
 	"agri_processing": {"pop": 10.0, "max_pop": 15.0},
 	"black_market": {"pop": 6.0, "max_pop": 10.0},
 	"metropolis": {"pop": 18.0, "max_pop": 28.0},
+	"frontier": {"pop": 6.0, "max_pop": 10.0},
+	"refinery": {"pop": 8.0, "max_pop": 12.0},
+	"pharma": {"pop": 10.0, "max_pop": 16.0},
+	"military": {"pop": 12.0, "max_pop": 18.0},
+	"resort": {"pop": 14.0, "max_pop": 22.0},
+	"research": {"pop": 10.0, "max_pop": 15.0},
 }
 
 # Cultural wish pools per archetype.
@@ -24,11 +30,17 @@ const ARCHETYPE_POPULATION := {
 const CULTURAL_WISH_POOLS := {
 	"mining": [[&"tech", 0.04, 3], [&"comfort", 0.03, 2]],
 	"farming": [[&"comfort", 0.03, 3], [&"tech", 0.04, 1]],
-	"industrial": [[&"tech", 0.04, 3], [&"comfort", 0.03, 2]],
+	"industrial": [[&"tech", 0.04, 3], [&"warfare", 0.03, 2]],
 	"high_tech": [[&"tech", 0.05, 3], [&"luxury", 0.04, 2]],
-	"agri_processing": [[&"comfort", 0.03, 3], [&"tech", 0.04, 1]],
-	"black_market": [[&"biotech", 0.03, 3], [&"luxury", 0.04, 2]],
-	"metropolis": [[&"luxury", 0.04, 3], [&"tech", 0.05, 2], [&"comfort", 0.03, 1]],
+	"agri_processing": [[&"comfort", 0.03, 3], [&"biotech", 0.03, 1]],
+	"black_market": [[&"vice", 0.04, 3], [&"warfare", 0.03, 2]],
+	"metropolis": [[&"luxury", 0.04, 3], [&"vice", 0.03, 2], [&"comfort", 0.03, 1]],
+	"frontier": [[&"comfort", 0.03, 3], [&"tech", 0.03, 1]],
+	"refinery": [[&"tech", 0.04, 3], [&"comfort", 0.03, 1]],
+	"pharma": [[&"biotech", 0.04, 3], [&"comfort", 0.03, 2]],
+	"military": [[&"warfare", 0.05, 3], [&"tech", 0.03, 2]],
+	"resort": [[&"luxury", 0.04, 3], [&"vice", 0.04, 2]],
+	"research": [[&"tech", 0.05, 3], [&"biotech", 0.04, 2]],
 }
 
 # Archetype spawn weights (higher = more likely)
@@ -40,6 +52,12 @@ const ARCHETYPE_WEIGHTS := {
 	"agri_processing": 2,
 	"black_market": 3,
 	"metropolis": 2,
+	"frontier": 2,
+	"refinery": 2,
+	"pharma": 2,
+	"military": 2,
+	"resort": 1,
+	"research": 1,
 }
 
 # Initial reputation range per archetype: [min, max]
@@ -51,6 +69,12 @@ const ARCHETYPE_REPUTATION := {
 	"agri_processing": [20.0, 40.0],
 	"black_market": [-60.0, -40.0],
 	"metropolis": [10.0, 30.0],
+	"frontier": [-20.0, 0.0],
+	"refinery": [-10.0, 10.0],
+	"pharma": [10.0, 30.0],
+	"military": [-20.0, 5.0],
+	"resort": [20.0, 40.0],
+	"research": [15.0, 35.0],
 }
 
 # Planet name parts for generation
@@ -62,32 +86,56 @@ const SUFFIXES := ["thos", "prime", "ium", "ara", "onis", "ux", "ion",
 # Planet archetypes: define what converters and starting resources each type gets
 const ARCHETYPES := {
 	"mining": {
-		"converters": [&"mine", &"construction_yard"],
-		"stock": {&"ore": 15.0, &"gold": 5.0, &"cogs": 3.0}
+		"converters": [&"mine", &"smelter"],
+		"stock": {&"ore": 15.0, &"gold": 5.0, &"metal": 3.0}
 	},
 	"farming": {
-		"converters": [&"farm", &"population_center"],
-		"stock": {&"crops": 12.0, &"gold": 5.0, &"cogs": 2.0, &"food": 3.0, &"electronics": 2.0}
+		"converters": [&"farm", &"food_processor", &"gourmet_kitchen"],
+		"stock": {&"crops": 12.0, &"gold": 5.0, &"food": 3.0, &"chemicals": 2.0}
 	},
 	"industrial": {
-		"converters": [&"ore_refinery", &"cog_factory", &"military_base"],
-		"stock": {&"ore": 8.0, &"refined_metal": 4.0, &"gold": 10.0, &"cogs": 5.0, &"machinery": 3.0}
+		"converters": [&"chemical_plant", &"smelter", &"machine_works", &"weapons_forge"],
+		"stock": {&"ore": 8.0, &"metal": 4.0, &"gold": 10.0, &"chemicals": 5.0, &"machinery": 3.0}
 	},
 	"high_tech": {
-		"converters": [&"machine_works", &"electronics_lab", &"population_center"],
-		"stock": {&"cogs": 8.0, &"refined_metal": 5.0, &"machinery": 3.0, &"gold": 15.0, &"food": 3.0, &"electronics": 2.0}
+		"converters": [&"machine_works", &"electronics_lab", &"drone_factory"],
+		"stock": {&"metal": 5.0, &"machinery": 3.0, &"gold": 15.0, &"chemicals": 3.0, &"electronics": 2.0}
 	},
 	"agri_processing": {
-		"converters": [&"farm", &"food_processor", &"population_center"],
-		"stock": {&"crops": 10.0, &"food": 3.0, &"gold": 8.0, &"electronics": 2.0}
+		"converters": [&"farm", &"food_processor", &"medicine_lab"],
+		"stock": {&"crops": 10.0, &"food": 3.0, &"gold": 8.0, &"chemicals": 3.0}
 	},
 	"black_market": {
-		"converters": [&"clone_vat", &"clone_trainer", &"luxury_market"],
-		"stock": {&"organs": 6.0, &"clones": 2.0, &"gold": 20.0, &"food": 2.0}
+		"converters": [&"organ_lab", &"clone_vat", &"drug_lab"],
+		"stock": {&"organs": 6.0, &"clones": 2.0, &"gold": 20.0, &"chemicals": 5.0, &"crops": 4.0}
 	},
 	"metropolis": {
-		"converters": [&"population_center", &"luxury_market", &"construction_yard"],
-		"stock": {&"food": 8.0, &"electronics": 5.0, &"clones": 2.0, &"cogs": 5.0, &"refined_metal": 3.0, &"gold": 25.0}
+		"converters": [&"pop_center", &"tax_office", &"bandwidth_hub"],
+		"stock": {&"food": 8.0, &"electronics": 5.0, &"machinery": 3.0, &"metal": 3.0, &"gold": 25.0}
+	},
+	"frontier": {
+		"converters": [&"mine", &"farm", &"smelter", &"food_processor"],
+		"stock": {&"ore": 8.0, &"crops": 6.0, &"gold": 3.0, &"metal": 2.0, &"food": 2.0}
+	},
+	"refinery": {
+		"converters": [&"mine", &"chemical_plant", &"smelter", &"fuel_refinery"],
+		"stock": {&"ore": 10.0, &"chemicals": 4.0, &"gold": 8.0, &"metal": 3.0, &"fuel": 2.0}
+	},
+	"pharma": {
+		"converters": [&"farm", &"chemical_plant", &"medicine_lab", &"drug_lab"],
+		"stock": {&"crops": 8.0, &"chemicals": 5.0, &"gold": 10.0, &"medicine": 2.0}
+	},
+	"military": {
+		"converters": [&"mine", &"machine_works", &"weapons_forge"],
+		"stock": {&"ore": 10.0, &"metal": 5.0, &"chemicals": 4.0, &"gold": 12.0, &"weapons": 3.0, &"machinery": 2.0}
+	},
+	"resort": {
+		"converters": [&"farm", &"gourmet_kitchen", &"drug_lab"],
+		"stock": {&"crops": 6.0, &"food": 5.0, &"chemicals": 4.0, &"gold": 15.0, &"drugs": 2.0}
+	},
+	"research": {
+		"converters": [&"chemical_plant", &"electronics_lab", &"medicine_lab"],
+		"stock": {&"chemicals": 5.0, &"metal": 4.0, &"machinery": 3.0, &"gold": 12.0, &"electronics": 2.0, &"medicine": 1.0}
 	},
 }
 
@@ -131,6 +179,7 @@ static func generate(rng: RandomNumberGenerator = null) -> Galaxy:
 
 		galaxy.planets[i] = planet
 
+	_ensure_all_extractors(galaxy, rng)
 	_generate_adjacencies(galaxy)
 	_ensure_connected(galaxy)
 	return galaxy
@@ -270,6 +319,22 @@ static func _pick_weighted_archetype(keys: Array, rng: RandomNumberGenerator) ->
 		if roll <= cumulative:
 			return key
 	return keys[0]
+
+static func _ensure_all_extractors(galaxy: Galaxy, rng: RandomNumberGenerator) -> void:
+	# Extractors are converters with no inputs — every type must exist on at least one planet.
+	var extractor_ids: Array[StringName] = [&"mine", &"farm", &"chemical_plant"]
+	for ext_id: StringName in extractor_ids:
+		var found := false
+		for planet: Planet in galaxy.get_all_planets():
+			if ext_id in planet.converter_ids:
+				found = true
+				break
+		if not found:
+			# Pick a random planet and add the missing extractor
+			var planets: Array = galaxy.get_all_planets()
+			var target: Planet = planets[rng.randi_range(0, planets.size() - 1)]
+			target.converter_ids.append(ext_id)
+			target.converter_durability[ext_id] = rng.randf_range(40.0, ConverterRunner.DURABILITY_MAX)
 
 static func _generate_name(rng: RandomNumberGenerator) -> String:
 	var prefix: String = PREFIXES[rng.randi_range(0, PREFIXES.size() - 1)]

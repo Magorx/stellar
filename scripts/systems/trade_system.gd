@@ -110,7 +110,7 @@ static func run_trade(galaxy: Galaxy) -> void:
 			# Record dark trades for reputation tracking
 			# Dark items always taint both parties; trading with dark partners taints too
 			var item_def: ItemDef = GameData.items.get(sell.item_id)
-			var is_dark_item := item_def != null and item_def.is_dark
+			var is_dark_item := item_def != null and item_def.is_illegal
 			var buyer_is_dark := ReputationSystem.is_dark(buyer)
 			var seller_is_dark := ReputationSystem.is_dark(seller)
 			if is_dark_item or buyer_is_dark or seller_is_dark:
@@ -124,9 +124,14 @@ static func run_trade(galaxy: Galaxy) -> void:
 ## Check if reputation prevents trade between buyer and seller for this item.
 static func _is_reputation_blocked(buyer: Planet, seller: Planet, item_id: StringName) -> bool:
 	var item_def: ItemDef = GameData.items.get(item_id)
-	# Light planets won't buy dark items from dark planets
-	if ReputationSystem.is_light(buyer) and item_def and item_def.is_dark and ReputationSystem.is_dark(seller):
-		return true
+	var is_illegal := item_def != null and item_def.is_illegal
+	# Planets that desire an illegal item can freely trade it regardless of reputation
+	if is_illegal and buyer.desires_item(item_id) and seller.desires_item(item_id):
+		return false
+	# Light planets won't buy illegal items from dark planets (unless they desire it)
+	if ReputationSystem.is_light(buyer) and is_illegal and ReputationSystem.is_dark(seller):
+		if not buyer.desires_item(item_id):
+			return true
 	# Light planets won't sell to dark planets
 	if ReputationSystem.is_light(seller) and ReputationSystem.is_dark(buyer):
 		return true

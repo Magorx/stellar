@@ -10,7 +10,6 @@ const LIGHT_THRESHOLD := 30.0    # Above this = "light" planet
 const DARK_PRODUCTION_PENALTY := -4.0   # Per dark converter type run this turn
 const DARK_TRADE_SELL_PENALTY := -3.0   # Selling dark items in local trade
 const DARK_TRADE_BUY_PENALTY := -2.0    # Buying dark items in local trade
-const DARK_PARTNER_PENALTY := -1.5      # Any trade with a dark partner (regardless of item)
 const LIGHT_PARTNER_BONUS := 0.2        # Trading with a light partner
 const CLEAN_TURN_BONUS := 0.5           # No dark activity this turn
 const NATURAL_DRIFT_RATE := 0.3         # Drift toward 0 per turn
@@ -71,13 +70,10 @@ static func update_reputations(galaxy: Galaxy) -> void:
 				else:
 					delta += DARK_TRADE_SELL_PENALTY
 
-			# Partner reputation effect (always applies — trading with dark partners taints you)
+			# Light partner bonus
 			var partner := galaxy.get_planet(trade["partner_id"])
-			if partner:
-				if partner.reputation <= DARK_THRESHOLD:
-					delta += DARK_PARTNER_PENALTY
-				elif partner.reputation >= LIGHT_THRESHOLD:
-					delta += LIGHT_PARTNER_BONUS
+			if partner and partner.reputation >= LIGHT_THRESHOLD:
+				delta += LIGHT_PARTNER_BONUS
 
 		# Clean turn bonus
 		if not had_dark_activity:
