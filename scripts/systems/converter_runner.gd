@@ -11,7 +11,7 @@ const DURABILITY_LOSS_PER_RUN := 5.0
 const REPAIR_COST_FRACTION := 0.2
 
 ## Run extraction for converters specified by the governor plan.
-static func run_extraction(planet: Planet, extraction_ids: Array[StringName]) -> void:
+static func run_extraction(planet: Planet, extraction_ids: Array[StringName], galaxy: Galaxy) -> void:
 	for conv_id: StringName in extraction_ids:
 		if not GameData.converters.has(conv_id):
 			continue
@@ -20,6 +20,16 @@ static func run_extraction(planet: Planet, extraction_ids: Array[StringName]) ->
 		var converter: ConverterDef = GameData.converters[conv_id]
 		if _run_once(planet, converter):
 			_wear_converter(planet, conv_id)
+			# Apply extraction multiplier for each output
+			for out_id: StringName in converter.outputs:
+				var mult: float = galaxy.economy.get_extraction_mult(out_id)
+				if absf(mult - 1.0) > 0.001:
+					var base_amount: float = converter.outputs[out_id]
+					var extra: float = snapped(base_amount * (mult - 1.0), 0.1)
+					if extra > 0.0:
+						planet.inventory.add(out_id, extra)
+					elif extra < 0.0:
+						planet.inventory.remove(out_id, minf(-extra, planet.inventory.get_amount(out_id)))
 			DebugLog.record_converter(planet.id, converter.name, converter.inputs.duplicate(), converter.outputs.duplicate(), false, {})
 
 ## Run production for converters specified by the governor plan (ordered by profit).

@@ -50,8 +50,26 @@ func _set_game_ui_visible(vis: bool) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
-			_return_to_menu()
+			_handle_escape()
 			get_viewport().set_input_as_handled()
+
+func _handle_escape() -> void:
+	# Settings open → back to menu
+	if settings_screen and settings_screen.visible:
+		_on_settings_back()
+		return
+	# Menu open with a running game → resume game
+	if start_screen and start_screen.visible and galaxy and player:
+		_resume_game()
+		return
+	# In-game → open menu
+	_return_to_menu()
+
+func _resume_game() -> void:
+	if not start_screen:
+		return
+	start_screen.visible = false
+	_set_game_ui_visible(true)
 
 func _on_settings() -> void:
 	if start_screen:

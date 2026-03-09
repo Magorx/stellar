@@ -6,6 +6,7 @@ const ROUTE_DEFAULT_TAX_PER_HOP := 0.05  # gold per ton
 const ROUTE_CANCEL_AFTER_UNPROFITABLE := 3
 const ROUTE_MAX_PER_PLANET := 3
 const ROUTE_BANDWIDTH := 2.0  # tons per route per turn
+const FUEL_PER_HOP := 0.2        # fuel tons consumed per hop per cargo shipment (split 50/50)
 const THEFT_BASE_CHANCE := 0.25  # max theft probability (at reputation -100)
 const THEFT_MEMORY_TURNS := 20   # how long planets remember thieves
 
@@ -68,12 +69,15 @@ static func match_global_orders(galaxy: Galaxy) -> void:
 			if path.is_empty() or path.size() - 1 > ROUTE_MAX_HOPS:
 				continue
 
-			# Estimate shipping cost (tax per hop for intermediaries)
+			# Estimate shipping cost (tax per hop for intermediaries + fuel)
 			var num_intermediaries := path.size() - 2
 			var est_tax: float = num_intermediaries * ROUTE_DEFAULT_TAX_PER_HOP
+			var hops: int = path.size() - 1
+			var fuel_value: float = GameData.items[&"fuel"].standard_price if GameData.items.has(&"fuel") else 1.0
+			var est_fuel_cost: float = hops * FUEL_PER_HOP * fuel_value
 
-			# Check profitability: buyer willing to pay >= seller ask + shipping
-			if buy.price < sell.price + est_tax:
+			# Check profitability: buyer willing to pay >= seller ask + shipping + fuel
+			if buy.price < sell.price + est_tax + est_fuel_cost:
 				continue
 
 			# Create route and negotiate
@@ -83,7 +87,7 @@ static func match_global_orders(galaxy: Galaxy) -> void:
 			route.seller_planet_id = sell.planet_id
 			route.buyer_planet_id = buy.planet_id
 			route.item_id = sell.item_id
-			route.amount_per_turn = minf(minf(buy.amount, sell.amount), ROUTE_BANDWIDTH)
+			route.amount_per_turn = minf(minf(buy.amount, sell.amount), ROUTE_BANDWIDTH * galaxy.economy.trade_bandwidth_multiplier)
 			route.agreed_price = sell.price
 			route.path = path
 			route.active = true
@@ -278,7 +282,23 @@ static func execute_routes(galaxy: Galaxy) -> void:
 				DebugLog.record_route_move(from_id, route.item_id, actual, from_id, to_id, false, 0.0)
 				DebugLog.record_route_move(to_id, route.item_id, actual, from_id, to_id, false, 0.0)
 
-		# Seller loads new cargo for this turn
+		# Seller loads new cargo for this turn (requires fuel from both seller and buyer)
+		var route_hops: int = path.size() - 1
+		var fuel_mult: float = galaxy.economy.fuel_cost_multiplier
+		var fuel_needed: float = snapped(route_hops * FUEL_PER_HOP * fuel_mult, 0.1)
+		var seller_fuel: float = snapped(ceilf(fuel_needed / 2.0 * 10.0) / 10.0, 0.1)
+		var buyer_fuel: float = snapped(fuel_needed - seller_fuel, 0.1)
+		var has_seller_fuel: bool = seller_fuel < 0.1 or seller.inventory.get_amount(&"fuel") >= seller_fuel - 0.001
+		var has_buyer_fuel: bool = buyer_fuel < 0.1 or buyer.inventory.get_amount(&"fuel") >= buyer_fuel - 0.001
+		if not has_seller_fuel or not has_buyer_fuel:
+			continue  # stall route this turn — no fuel
+
+		# Deduct fuel
+		if seller_fuel >= 0.1:
+			seller.inventory.remove(&"fuel", seller_fuel)
+		if buyer_fuel >= 0.1:
+			buyer.inventory.remove(&"fuel", buyer_fuel)
+
 		var load_amount: float = minf(route.amount_per_turn, seller.inventory.get_amount(route.item_id))
 		# Don't load reserved goods
 		var seller_reserved: float = seller.route_reserved.get(route.item_id, 0.0)

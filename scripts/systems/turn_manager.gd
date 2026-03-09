@@ -38,7 +38,7 @@ static func execute_turn(galaxy: Galaxy) -> int:
 	# Extraction phase: run generators approved by governor
 	for planet: Planet in galaxy.get_all_planets():
 		if planet.turn_plan:
-			ConverterRunner.run_extraction(planet, planet.turn_plan.extraction_ids)
+			ConverterRunner.run_extraction(planet, planet.turn_plan.extraction_ids, galaxy)
 
 	# Production phase: run converters approved by governor (profit-ranked)
 	for planet: Planet in galaxy.get_all_planets():
@@ -49,7 +49,7 @@ static func execute_turn(galaxy: Galaxy) -> int:
 
 	# Population phase: consume goods, collect taxes, grow/decline, decay perishables
 	for planet: Planet in galaxy.get_all_planets():
-		PopulationSystem.process_population(planet)
+		PopulationSystem.process_population(planet, galaxy)
 
 	# Trade phase: order-based matching between adjacent planets
 	TradeSystem.run_trade(galaxy)

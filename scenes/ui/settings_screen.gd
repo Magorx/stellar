@@ -41,15 +41,7 @@ func _ready() -> void:
 	_style_tab_container(_tab_container)
 	center.add_child(_tab_container)
 
-	# Visualization tab
-	var vis_tab := _build_visualization_tab()
-	vis_tab.name = "Visualization"
-	_tab_container.add_child(vis_tab)
-
-	# Gameplay tab
-	var gameplay_tab := _build_gameplay_tab()
-	gameplay_tab.name = "Gameplay"
-	_tab_container.add_child(gameplay_tab)
+	_rebuild_tabs()
 
 	# Back button
 	var back_btn := _make_button("BACK", Color(0.2, 0.8, 0.6, 0.6))
@@ -58,6 +50,25 @@ func _ready() -> void:
 		back_pressed.emit()
 	)
 	center.add_child(back_btn)
+
+	visibility_changed.connect(_on_visibility_changed)
+
+func _on_visibility_changed() -> void:
+	if visible:
+		_rebuild_tabs()
+
+func _rebuild_tabs() -> void:
+	for child in _tab_container.get_children():
+		_tab_container.remove_child(child)
+		child.queue_free()
+
+	var vis_tab := _build_visualization_tab()
+	vis_tab.name = "Visualization"
+	_tab_container.add_child(vis_tab)
+
+	var gameplay_tab := _build_gameplay_tab()
+	gameplay_tab.name = "Gameplay"
+	_tab_container.add_child(gameplay_tab)
 
 func _build_visualization_tab() -> VBoxContainer:
 	var vbox := VBoxContainer.new()
@@ -136,6 +147,36 @@ func _style_tab_container(tc: TabContainer) -> void:
 	panel_style.set_corner_radius_all(4)
 	panel_style.set_content_margin_all(12)
 	tc.add_theme_stylebox_override("panel", panel_style)
+
+	var tab_selected := StyleBoxFlat.new()
+	tab_selected.bg_color = Color(0.04, 0.08, 0.07, 0.9)
+	tab_selected.border_color = Color(0.2, 0.8, 0.6, 0.3)
+	tab_selected.set_border_width_all(1)
+	tab_selected.border_width_bottom = 0
+	tab_selected.set_corner_radius_all(3)
+	tab_selected.corner_radius_bottom_left = 0
+	tab_selected.corner_radius_bottom_right = 0
+	tab_selected.set_content_margin_all(8)
+	tc.add_theme_stylebox_override("tab_selected", tab_selected)
+
+	var tab_focus := StyleBoxEmpty.new()
+	tc.add_theme_stylebox_override("tab_focus", tab_focus)
+
+	var tab_unselected := StyleBoxFlat.new()
+	tab_unselected.bg_color = Color(0.02, 0.04, 0.03, 0.6)
+	tab_unselected.set_corner_radius_all(3)
+	tab_unselected.corner_radius_bottom_left = 0
+	tab_unselected.corner_radius_bottom_right = 0
+	tab_unselected.set_content_margin_all(8)
+	tc.add_theme_stylebox_override("tab_unselected", tab_unselected)
+
+	var tab_hovered := tab_unselected.duplicate()
+	tab_hovered.bg_color = Color(0.05, 0.1, 0.08, 0.8)
+	tc.add_theme_stylebox_override("tab_hovered", tab_hovered)
+
+	tc.add_theme_color_override("font_selected_color", Color(0.1, 1.0, 0.8))
+	tc.add_theme_color_override("font_unselected_color", Color(0.4, 0.7, 0.5, 0.6))
+	tc.add_theme_color_override("font_hovered_color", Color(0.6, 0.9, 0.7, 0.85))
 
 func _make_button(text: String, border_color: Color) -> Button:
 	var btn := Button.new()

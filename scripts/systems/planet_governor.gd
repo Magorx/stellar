@@ -196,10 +196,10 @@ static func _plan_production(planet: Planet, plan: TurnPlan) -> void:
 # ---- Trade ----
 
 static func _plan_trade(planet: Planet, galaxy: Galaxy, plan: TurnPlan) -> void:
-	_plan_buy_orders(planet, plan)
+	_plan_buy_orders(planet, galaxy, plan)
 	_plan_sell_orders(planet, galaxy, plan)
 
-static func _plan_buy_orders(planet: Planet, plan: TurnPlan) -> void:
+static func _plan_buy_orders(planet: Planet, galaxy: Galaxy, plan: TurnPlan) -> void:
 	# 1. Population wish needs (2-turn buffer)
 	for wish_entry: Dictionary in planet.civ_wishes:
 		var wish_id: StringName = wish_entry["wish_id"]
@@ -268,6 +268,37 @@ static func _plan_buy_orders(planet: Planet, plan: TurnPlan) -> void:
 					break
 			if not merged:
 				plan.buy_orders.append(TradeOrder.create(input_id, deficit, buy_price, planet.id, true))
+
+	# 4. Fuel needs for active trade routes where this planet is seller or buyer
+	var fuel_need := 0.0
+	for route in galaxy.trade_routes:
+		if not route.active:
+			continue
+		if route.seller_planet_id == planet.id or route.buyer_planet_id == planet.id:
+			var hops: int = route.path.size() - 1
+			var total_fuel: float = hops * TradeRouteManager.FUEL_PER_HOP
+			# Planet pays its half (seller=ceil, buyer=floor)
+			if route.seller_planet_id == planet.id:
+				fuel_need += ceilf(total_fuel / 2.0 * 10.0) / 10.0
+			else:
+				fuel_need += total_fuel / 2.0
+	fuel_need = snapped(fuel_need, 0.1)
+	if fuel_need > 0.0:
+		var fuel_buffer: float = snapped(fuel_need * BUFFER_TURNS, 0.1)
+		var fuel_have: float = planet.inventory.get_amount(&"fuel")
+		if fuel_have < fuel_buffer:
+			var deficit: float = snapped(fuel_buffer - fuel_have, 0.1)
+			var market := PriceCalculator.get_market_price(planet, &"fuel")
+			var buy_price: float = snapped(market * _get_buy_multiplier(planet), 0.1)
+			var merged := false
+			for existing: TradeOrder in plan.buy_orders:
+				if existing.item_id == &"fuel":
+					existing.amount = maxf(existing.amount, deficit)
+					existing.price = maxf(existing.price, buy_price)
+					merged = true
+					break
+			if not merged:
+				plan.buy_orders.append(TradeOrder.create(&"fuel", deficit, buy_price, planet.id, true))
 
 static func _plan_sell_orders(planet: Planet, galaxy: Galaxy, plan: TurnPlan) -> void:
 	# Calculate consumption per turn for each item

@@ -73,7 +73,8 @@ static func run_trade(galaxy: Galaxy) -> void:
 			# Bandwidth check
 			var bw_key := "%d-%d-%s" % [buy.planet_id, sell.planet_id, buy.item_id]
 			var used: float = bandwidth_used.get(bw_key, 0.0)
-			var bw_left: float = TRADE_BANDWIDTH - used
+			var effective_bw: float = TRADE_BANDWIDTH * galaxy.economy.trade_bandwidth_multiplier
+			var bw_left: float = effective_bw - used
 			if bw_left < 0.1:
 				continue
 

@@ -1,7 +1,7 @@
 class_name PopulationSystem
 extends RefCounted
 
-const TAX_PER_POP := 0.3
+const TAX_PER_POP := 0.15
 const GROWTH_MAX := 0.03
 const DECLINE_MAX := -0.05
 const MIN_POPULATION := 1.0
@@ -14,16 +14,16 @@ const DECAY_RATES := {
 }
 
 ## Process population for a single planet: consume goods, collect taxes, grow/decline, decay perishables.
-static func process_population(planet: Planet) -> void:
+static func process_population(planet: Planet, galaxy: Galaxy) -> void:
 	_apply_converter_bonuses(planet)
 	var result := _consume_and_get_satisfaction(planet)
 	var sat: float = result[0]
 	var fulfillments: Array = result[1]
 	planet.satisfaction = sat
-	var tax_income := _collect_taxes(planet, sat)
+	var tax_income := _collect_taxes(planet, sat, galaxy)
 	_consume_consumables(planet)
 	var old_pop := planet.population
-	_apply_growth(planet, sat)
+	_apply_growth(planet, sat, galaxy)
 	_decay_perishables(planet)
 	DebugLog.record_pop_snapshot(planet.id, old_pop, planet.population, sat, tax_income, fulfillments)
 
@@ -91,10 +91,10 @@ static func _consume_and_get_satisfaction(planet: Planet) -> Array:
 	return [primary_fulfillment * 0.6 + cultural_fulfillment * 0.4, fulfillments]
 
 ## Add tax income to planet gold based on population and satisfaction. Returns income.
-static func _collect_taxes(planet: Planet, sat: float) -> float:
+static func _collect_taxes(planet: Planet, sat: float, galaxy: Galaxy) -> float:
 	var tax_bonus: float = planet.converter_bonuses.get("tax_bonus", 0.0)
 	var tax_rate: float = TAX_PER_POP + tax_bonus
-	var income: float = snapped(planet.population * tax_rate * sat, 0.1)
+	var income: float = snapped(planet.population * tax_rate * sat * galaxy.economy.tax_rate_multiplier, 0.1)
 	if income > 0.0:
 		planet.inventory.add(&"gold", income)
 	return income
@@ -129,8 +129,8 @@ static func _consume_consumables(planet: Planet) -> void:
 	# Transcendence: stockpiled for now (end-game goal, effect TBD)
 
 ## Grow or decline population based on satisfaction.
-static func _apply_growth(planet: Planet, sat: float) -> void:
-	var growth_rate: float = lerpf(DECLINE_MAX, GROWTH_MAX, sat)
+static func _apply_growth(planet: Planet, sat: float, galaxy: Galaxy) -> void:
+	var growth_rate: float = lerpf(DECLINE_MAX, GROWTH_MAX, sat) * galaxy.economy.population_growth_multiplier
 	var delta: float = snapped(planet.population * growth_rate, 0.1)
 	planet.population = clampf(planet.population + delta, MIN_POPULATION, planet.max_population)
 	planet.population = snapped(planet.population, 0.1)

@@ -6,6 +6,7 @@ var current_turn: int = 0
 var last_event_messages: Array[String] = []  # populated by TurnManager each turn
 var trade_routes: Array = []  # Array of TradeRoute
 var next_route_id: int = 0
+var economy: GalaxyEconomy = GalaxyEconomy.new()
 
 enum Phase { EXTRACTION, PRODUCTION, TRADE }
 

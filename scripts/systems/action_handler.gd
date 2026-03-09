@@ -1,7 +1,9 @@
 class_name ActionHandler
 extends RefCounted
 
-enum ActionResult { OK, NO_PLANET, NOT_ENOUGH_STOCK, NOT_ENOUGH_GOLD, NO_CARGO_SPACE, NOT_ADJACENT, ILLEGAL_ITEM, INVALID_AMOUNT, ALREADY_MAX_TIER, NOT_ENOUGH_RESOURCES }
+enum ActionResult { OK, NO_PLANET, NOT_ENOUGH_STOCK, NOT_ENOUGH_GOLD, NO_CARGO_SPACE, NOT_ADJACENT, ILLEGAL_ITEM, INVALID_AMOUNT, ALREADY_MAX_TIER, NOT_ENOUGH_RESOURCES, NOT_ENOUGH_FUEL }
+
+const FUEL_PER_JUMP_HOP := 1.0
 
 ## Buy an item from the player's current planet.
 ## Returns [ActionResult, total_price].
@@ -86,6 +88,32 @@ static func move(player: Player, galaxy: Galaxy, planet_id: int) -> ActionResult
 		return ActionResult.NOT_ADJACENT
 	player.current_planet_id = planet_id
 	return ActionResult.OK
+
+## Hyper-jump player to any planet (costs fuel based on shortest path length).
+## Returns ActionResult.
+static func hyper_jump(player: Player, galaxy: Galaxy, target_planet_id: int) -> ActionResult:
+	if player.current_planet_id == target_planet_id:
+		return ActionResult.OK
+	var path := TradeRouteManager.find_path(galaxy, player.current_planet_id, target_planet_id)
+	if path.is_empty():
+		return ActionResult.NOT_ADJACENT
+	var hops: int = path.size() - 1
+	var fuel_cost: float = snapped(hops * FUEL_PER_JUMP_HOP, 0.1)
+	if player.inventory.get_amount(&"fuel") < fuel_cost - 0.001:
+		return ActionResult.NOT_ENOUGH_FUEL
+	player.inventory.remove(&"fuel", fuel_cost)
+	player.current_planet_id = target_planet_id
+	return ActionResult.OK
+
+## Get the fuel cost for hyper-jumping to a target planet.
+## Returns 0.0 if adjacent (use regular move), -1.0 if unreachable.
+static func get_hyper_jump_cost(player: Player, galaxy: Galaxy, target_planet_id: int) -> float:
+	if galaxy.are_adjacent(player.current_planet_id, target_planet_id):
+		return 0.0
+	var path := TradeRouteManager.find_path(galaxy, player.current_planet_id, target_planet_id)
+	if path.is_empty():
+		return -1.0
+	return snapped((path.size() - 1) * FUEL_PER_JUMP_HOP, 0.1)
 
 ## Get the maximum amount of an item the player can buy on their current planet.
 static func max_buyable(player: Player, galaxy: Galaxy, item_id: StringName) -> float:

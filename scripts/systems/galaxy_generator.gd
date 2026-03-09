@@ -94,8 +94,8 @@ const ARCHETYPES := {
 		"stock": {&"crops": 12.0, &"gold": 5.0, &"food": 3.0, &"chemicals": 2.0}
 	},
 	"industrial": {
-		"converters": [&"chemical_plant", &"smelter", &"machine_works", &"weapons_forge"],
-		"stock": {&"ore": 8.0, &"metal": 4.0, &"gold": 10.0, &"chemicals": 5.0, &"machinery": 3.0}
+		"converters": [&"chemical_plant", &"smelter", &"machine_works", &"weapons_forge", &"fuel_refinery"],
+		"stock": {&"ore": 8.0, &"metal": 4.0, &"gold": 10.0, &"chemicals": 5.0, &"machinery": 3.0, &"fuel": 2.0}
 	},
 	"high_tech": {
 		"converters": [&"machine_works", &"electronics_lab", &"drone_factory"],
@@ -182,6 +182,7 @@ static func generate(rng: RandomNumberGenerator = null) -> Galaxy:
 		galaxy.planets[i] = planet
 
 	_ensure_all_extractors(galaxy, rng)
+	_add_fuel_refineries(galaxy, rng)
 	_generate_adjacencies(galaxy)
 	_ensure_connected(galaxy)
 	return galaxy
@@ -321,6 +322,16 @@ static func _pick_weighted_archetype(keys: Array, rng: RandomNumberGenerator) ->
 		if roll <= cumulative:
 			return key
 	return keys[0]
+
+## Give 50% chance of fuel_refinery to planets with chemical_plant that don't already have one.
+static func _add_fuel_refineries(galaxy: Galaxy, rng: RandomNumberGenerator) -> void:
+	for planet: Planet in galaxy.get_all_planets():
+		if &"fuel_refinery" in planet.converter_ids:
+			continue
+		if &"chemical_plant" in planet.converter_ids and rng.randf() < 0.5:
+			planet.converter_ids.append(&"fuel_refinery")
+			planet.converter_durability[&"fuel_refinery"] = rng.randf_range(40.0, ConverterRunner.DURABILITY_MAX)
+			planet.inventory.add(&"fuel", 1.0)
 
 static func _ensure_all_extractors(galaxy: Galaxy, rng: RandomNumberGenerator) -> void:
 	# Extractors are converters with no inputs — every type must exist on at least one planet.
