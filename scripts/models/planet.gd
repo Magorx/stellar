@@ -5,6 +5,7 @@ var id: int
 var planet_name: String
 var position: Vector2
 var inventory: Inventory
+var archetype: String = ""
 var converter_ids: Array[StringName] = []  # references into GameData.converters
 var adjacent_ids: Array[int] = []          # planet ids
 var laws: Dictionary = {}  # item_id -> {price_mod: float, legal_override: Variant(bool/null)}

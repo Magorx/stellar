@@ -79,7 +79,7 @@ func _ready() -> void:
 func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 	_player = player
 	_galaxy = galaxy
-	_title_label.text = "%s  %.1f$" % [planet.planet_name, planet.inventory.get_amount(&"gold")]
+	_title_label.text = "%s  %s" % [planet.planet_name, planet.archetype.replace("_", " ")]
 
 	# Clear old rows
 	for child in _items_container.get_children():

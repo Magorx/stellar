@@ -159,6 +159,7 @@ static func generate(rng: RandomNumberGenerator = null) -> Galaxy:
 
 		# Assign archetype (weighted)
 		var arch_key: String = _pick_weighted_archetype(archetype_keys, rng)
+		planet.archetype = arch_key
 		var arch: Dictionary = ARCHETYPES[arch_key]
 		for cid: StringName in arch["converters"]:
 			planet.converter_ids.append(cid)
