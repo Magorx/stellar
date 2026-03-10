@@ -27,7 +27,7 @@ func add_text_column(id: StringName, header: String, width: float = 0, expand: b
 	add_column(id, header, width, HORIZONTAL_ALIGNMENT_LEFT, expand)
 
 func add_number_column(id: StringName, header: String, width: float = 50) -> void:
-	add_column(id, header, width, HORIZONTAL_ALIGNMENT_CENTER, false)
+	add_column(id, header, width, HORIZONTAL_ALIGNMENT_LEFT, false)
 
 func set_visible_rows(count: int) -> void:
 	_visible_rows = count
@@ -150,7 +150,13 @@ func _make_col_container(col: Dictionary) -> HBoxContainer:
 		c.custom_minimum_size.x = col[&"width"]
 		c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	c.custom_minimum_size.y = ROW_HEIGHT
-	c.alignment = BoxContainer.ALIGNMENT_CENTER
+	match col[&"align"]:
+		HORIZONTAL_ALIGNMENT_CENTER:
+			c.alignment = BoxContainer.ALIGNMENT_CENTER
+		HORIZONTAL_ALIGNMENT_RIGHT:
+			c.alignment = BoxContainer.ALIGNMENT_END
+		_:
+			c.alignment = BoxContainer.ALIGNMENT_BEGIN
 	return c
 
 func _get_cell_container(row: HBoxContainer, col_id: StringName) -> HBoxContainer:

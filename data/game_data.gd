@@ -38,7 +38,7 @@ static func _register_items() -> void:
 	_item(&"machinery",       "Machinery",       2.5,  false, false, Color(0.4, 0.5, 0.9))
 	_item(&"weapons",         "Weapons",         2.0,  false, false, Color(0.9, 0.3, 0.3))
 	_item(&"organs",          "Organs",          2.0,  true,  false, Color(0.9, 0.2, 0.2))
-	_item(&"top_grade_food",  "Top-grade Food",  2.5,  false, false, Color(1.0, 0.8, 0.2))
+	_item(&"gmo_food",        "GMO food",        2.5,  false, false, Color(1.0, 0.8, 0.2))
 	_item(&"medicine",        "Medicine",        1.5,  false, false, Color(0.2, 0.7, 0.9))
 
 	# Tier 3 — Advanced
@@ -46,7 +46,7 @@ static func _register_items() -> void:
 	_item(&"clones",          "Clones",          5.0,  true,  false, Color(0.8, 0.2, 0.5))
 
 	# Tier 4 — High-tech
-	_item(&"drones",          "Drones",          10.0, false, false, Color(0.5, 0.5, 0.7))
+	_item(&"drones",          "Drones",          12.0, false, false, Color(0.5, 0.5, 0.7))
 
 	# Consumables
 	_item(&"population_boost",  "Population Boost",  8.0,  false, true, Color(0.3, 1.0, 0.3))
@@ -127,7 +127,7 @@ static func _register_converters() -> void:
 
 	_converter(&"gourmet_kitchen", "Gourmet Kitchen",
 		{&"food": 1.0, &"chemicals": 1.0},
-		{&"top_grade_food": 1.0},
+		{&"gmo_food": 1.0},
 		{&"machinery": 5.0, &"gold": 20.0})
 
 	_converter(&"medicine_lab", "Medicine Lab",
@@ -187,17 +187,17 @@ static func _converter(id: StringName, conv_name: String, inputs: Dictionary, ou
 # ---- Wishes ----
 
 static func _register_wishes() -> void:
-	# Sustenance: top_grade_food (9x), food (3x), crops (1x) — processing pays off
-	_wish(&"sustenance", "Sustenance", [&"top_grade_food", &"food", &"crops"], 0.10, true,
-		{&"top_grade_food": 9.0, &"food": 3.0, &"crops": 1.0})
+	# Sustenance: gmo_food (9x), food (3x), crops (1x) — processing pays off
+	_wish(&"sustenance", "Sustenance", [&"gmo_food", &"food", &"crops"], 0.10, true,
+		{&"gmo_food": 9.0, &"food": 3.0, &"crops": 1.0})
 	_wish(&"tech",       "Technology", [&"electronics", &"machinery", &"metal"], 0.05, false)
 	# Comfort: drugs (illegal) are 5x more effective than medicine
-	_wish(&"comfort",    "Comfort",    [&"drugs", &"medicine", &"top_grade_food", &"machinery"], 0.04, false,
-		{&"drugs": 5.0, &"medicine": 2.0, &"top_grade_food": 3.0})
+	_wish(&"comfort",    "Comfort",    [&"drugs", &"medicine", &"gmo_food", &"machinery"], 0.04, false,
+		{&"drugs": 5.0, &"medicine": 2.0, &"gmo_food": 3.0})
 	# Biotech: clones (illegal) are best, organs (illegal) next, medicine is legal fallback
 	_wish(&"biotech",    "Biotech",    [&"clones", &"organs", &"medicine"], 0.03, false,
 		{&"clones": 4.0, &"organs": 2.0})
-	_wish(&"luxury",     "Luxury",     [&"electronics", &"drones", &"top_grade_food"], 0.04, false)
+	_wish(&"luxury",     "Luxury",     [&"electronics", &"drones", &"gmo_food"], 0.04, false)
 	# Vice: pure illegal desire — drugs and organs
 	_wish(&"vice",       "Vice",       [&"drugs", &"organs", &"clones"], 0.04, false,
 		{&"drugs": 1.0, &"organs": 2.0, &"clones": 3.0})

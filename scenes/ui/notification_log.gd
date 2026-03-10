@@ -20,7 +20,7 @@ const RESOURCE_COLORS: Dictionary = {
 	&"machinery": Color(0.3, 0.55, 1.0),
 	&"weapons": Color(0.9, 0.3, 0.3),
 	&"organs": Color(1.0, 0.5, 0.7),
-	&"top_grade_food": Color(1.0, 0.8, 0.2),
+	&"gmo_food": Color(1.0, 0.8, 0.2),
 	&"medicine": Color(0.2, 0.7, 0.9),
 	&"electronics": Color(0.2, 0.9, 0.9),
 	&"clones": Color(0.7, 0.3, 1.0),
@@ -39,15 +39,21 @@ var _log_entries: Array = []  # [{text, turn, color_hex}] for save/load
 
 # GRAPHS tab
 var _graph_container: VBoxContainer
-var _scope_button: Button  # toggles Planet / Global
+var _scope_planet_btn: Button
+var _scope_global_btn: Button
 var _is_global: bool = false
-var _check_grid: GridContainer
-var _checkboxes: Dictionary = {}  # item_id -> CheckBox
+var _resources_btn: Button
+var _icon_grid: GridContainer
+var _icon_panels: Dictionary = {}  # item_id -> PanelContainer
 var _graph_canvas: Control
 var _selected_items: Dictionary = {}  # item_id -> bool
-var _checkboxes_built: bool = false
+var _icons_built: bool = false
 var _hover_pos: Vector2 = Vector2(-1, -1)  # local to graph canvas, -1 = not hovering
 var _graph_scroll: ScrollContainer
+
+const ICON_SELECTED_BG := Color(0.1, 0.3, 0.15, 0.7)
+const ICON_UNSELECTED_BG := Color(0.5, 0.15, 0.15, 0.5)
+const ICON_GRID_SIZE := 28
 
 # Context from game manager
 var _planet: Planet
@@ -121,31 +127,46 @@ func _ready() -> void:
 	_refresh_tab_bar()
 
 func _build_graph_controls() -> void:
-	# Scope toggle
+	# Scope buttons — Planet / Global side by side
 	var scope_row := HBoxContainer.new()
-	scope_row.add_theme_constant_override("separation", 4)
+	scope_row.add_theme_constant_override("separation", 2)
 	_graph_container.add_child(scope_row)
 
-	var scope_label := Label.new()
-	scope_label.text = "Scope:"
-	scope_label.add_theme_color_override("font_color", DIM_COLOR)
-	scope_label.add_theme_font_size_override("font_size", 10)
-	scope_row.add_child(scope_label)
+	_scope_planet_btn = Button.new()
+	_scope_planet_btn.text = "Planet"
+	_scope_planet_btn.add_theme_font_size_override("font_size", 10)
+	_scope_planet_btn.pressed.connect(func() -> void: _set_scope(false))
+	_suppress_focus(_scope_planet_btn)
+	scope_row.add_child(_scope_planet_btn)
 
-	_scope_button = Button.new()
-	_scope_button.text = "Planet"
-	_scope_button.add_theme_font_size_override("font_size", 10)
-	_scope_button.pressed.connect(_toggle_scope)
-	_style_small_button(_scope_button)
-	_suppress_focus(_scope_button)
-	scope_row.add_child(_scope_button)
+	_scope_global_btn = Button.new()
+	_scope_global_btn.text = "Global"
+	_scope_global_btn.add_theme_font_size_override("font_size", 10)
+	_scope_global_btn.pressed.connect(func() -> void: _set_scope(true))
+	_suppress_focus(_scope_global_btn)
+	scope_row.add_child(_scope_global_btn)
 
-	# Resource checkboxes (built lazily after GameData is loaded)
-	_check_grid = GridContainer.new()
-	_check_grid.columns = 2
-	_check_grid.add_theme_constant_override("h_separation", 2)
-	_check_grid.add_theme_constant_override("v_separation", 0)
-	_graph_container.add_child(_check_grid)
+	_resources_btn = Button.new()
+	_resources_btn.text = "Resources"
+	_resources_btn.toggle_mode = true
+	_resources_btn.add_theme_font_size_override("font_size", 10)
+	_resources_btn.toggled.connect(func(on: bool) -> void:
+		_icon_grid.visible = on
+		_style_tab_button(_resources_btn, on)
+	)
+	_suppress_focus(_resources_btn)
+	scope_row.add_child(_resources_btn)
+
+	_refresh_scope_buttons()
+	_style_tab_button(_resources_btn, false)
+
+	# Resource icon grid (built lazily after GameData is loaded)
+	_icon_grid = GridContainer.new()
+	_icon_grid.columns = 8
+	_icon_grid.add_theme_constant_override("h_separation", 2)
+	_icon_grid.add_theme_constant_override("v_separation", 2)
+	_icon_grid.visible = false
+	_graph_container.add_child(_icon_grid)
 
 	# Graph canvas
 	_graph_canvas = Control.new()
@@ -170,41 +191,78 @@ func _on_graph_input(event: InputEvent) -> void:
 		_hover_pos = event.position
 		_graph_canvas.queue_redraw()
 
-func _toggle_scope() -> void:
-	_is_global = not _is_global
-	_scope_button.text = "Global" if _is_global else "Planet"
+func _set_scope(global: bool) -> void:
+	_is_global = global
+	_refresh_scope_buttons()
 	_graph_canvas.queue_redraw()
+
+func _refresh_scope_buttons() -> void:
+	_style_tab_button(_scope_planet_btn, not _is_global)
+	_style_tab_button(_scope_global_btn, _is_global)
 
 func update_context(planet: Planet, galaxy: Galaxy) -> void:
 	_planet = planet
 	_galaxy = galaxy
-	_ensure_checkboxes()
+	_ensure_icons()
 	if _current_tab == 1:
 		_graph_canvas.queue_redraw()
 
-func _ensure_checkboxes() -> void:
-	if _checkboxes_built or GameData.items.is_empty():
+const ICON_ORDER: Array[StringName] = [
+	&"gold", &"fuel",
+	&"ore", &"metal", &"machinery", &"electronics", &"drones",
+	&"medicine", &"crops", &"food", &"gmo_food",
+	&"chemicals", &"drugs", 
+	&"weapons", &"organs", &"clones",
+	&"population_boost", &"tax_boost", &"bandwidth_boost", &"transcendence",
+]
+
+func _ensure_icons() -> void:
+	if _icons_built or GameData.items.is_empty():
 		return
-	_checkboxes_built = true
-	for item_id: StringName in GameData.items:
-		var cb := CheckBox.new()
-		cb.text = GameData.items[item_id].name
-		cb.add_theme_font_size_override("font_size", 9)
-		var color: Color = RESOURCE_COLORS.get(item_id, Color.WHITE)
-		cb.add_theme_color_override("font_color", color)
-		cb.add_theme_color_override("font_pressed_color", color)
-		cb.add_theme_color_override("font_hover_pressed_color", color)
-		cb.add_theme_color_override("font_hover_color", color)
-		cb.add_theme_color_override("font_focus_color", color)
-		var iid := item_id  # capture for lambda
-		cb.toggled.connect(func(on: bool) -> void:
-			_selected_items[iid] = on
-			_graph_canvas.queue_redraw()
-		)
-		_suppress_focus(cb)
-		_check_grid.add_child(cb)
-		_checkboxes[item_id] = cb
+	_icons_built = true
+	var ordered: Array[StringName] = []
+	for id: StringName in ICON_ORDER:
+		if GameData.items.has(id):
+			ordered.append(id)
+	for id: StringName in GameData.items:
+		if id not in ordered:
+			ordered.append(id)
+	for item_id: StringName in ordered:
+		var item_def: ItemDef = GameData.items[item_id]
 		_selected_items[item_id] = false
+
+		var panel := PanelContainer.new()
+		panel.custom_minimum_size = Vector2(ICON_GRID_SIZE, ICON_GRID_SIZE)
+		panel.tooltip_text = item_def.name
+		panel.mouse_filter = Control.MOUSE_FILTER_STOP
+		_style_icon_panel(panel, false)
+
+		var icon := TextureRect.new()
+		icon.custom_minimum_size = Vector2(ICON_GRID_SIZE - 4, ICON_GRID_SIZE - 4)
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if item_def.sprite:
+			icon.texture = item_def.sprite
+		panel.add_child(icon)
+
+		var iid := item_id
+		panel.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_selected_items[iid] = not _selected_items[iid]
+				_style_icon_panel(_icon_panels[iid], _selected_items[iid])
+				_graph_canvas.queue_redraw()
+		)
+
+		_icon_grid.add_child(panel)
+		_icon_panels[item_id] = panel
+
+func _style_icon_panel(panel: PanelContainer, selected: bool) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = ICON_SELECTED_BG if selected else ICON_UNSELECTED_BG
+	style.set_content_margin_all(2)
+	style.set_corner_radius_all(3)
+	panel.add_theme_stylebox_override("panel", style)
 
 # ---- Tab switching ----
 
@@ -238,14 +296,20 @@ func _style_tab_button(btn: Button, active: bool) -> void:
 		style.bg_color = Color(0.08, 0.25, 0.18, 0.9)
 		style.border_color = Color(0.1, 0.6, 0.5, 0.6)
 		btn.add_theme_color_override("font_color", HEADER_COLOR)
+		btn.add_theme_color_override("font_pressed_color", HEADER_COLOR)
+		btn.add_theme_color_override("font_hover_pressed_color", HEADER_COLOR)
 	else:
 		style.bg_color = Color(0.03, 0.08, 0.06, 0.6)
 		style.border_color = Color(0.1, 0.3, 0.25, 0.3)
 		btn.add_theme_color_override("font_color", DIM_COLOR)
+		btn.add_theme_color_override("font_pressed_color", DIM_COLOR)
+		btn.add_theme_color_override("font_hover_pressed_color", DIM_COLOR)
 	btn.add_theme_stylebox_override("normal", style)
+	btn.add_theme_stylebox_override("pressed", style)
 	var hover := style.duplicate()
 	hover.bg_color = Color(0.1, 0.3, 0.22, 0.9)
 	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("hover_pressed", hover)
 
 func _suppress_focus(ctrl: Control) -> void:
 	var empty := StyleBoxEmpty.new()

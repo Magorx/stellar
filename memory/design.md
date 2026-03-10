@@ -14,7 +14,7 @@ Item is a a piece of something that can be traded, at any degree of freedom. Som
 - cogs
 - machinery
 - crops
-- top-grade food
+- GMO food
 - clones
 - organs
 

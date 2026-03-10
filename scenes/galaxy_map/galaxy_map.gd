@@ -271,9 +271,15 @@ func _draw_trade_routes(canvas: CanvasItem) -> void:
 					if (side > 0.0) != flipped:
 						nudge += side * font_size * 0.8
 					var label_pos := mid + canonical_perp * nudge
+					var icon_sz := 12.0
+					var icon_gap := 2.0
 					var text_size := font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+					var total_w := icon_sz + icon_gap + text_size.x
 					canvas.draw_set_transform(label_pos, angle)
-					canvas.draw_string(font, Vector2(-text_size.x * 0.5, 0), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_color)
+					var x_start := -total_w * 0.5
+					if item_def.sprite:
+						canvas.draw_texture_rect(item_def.sprite, Rect2(x_start, -icon_sz * 0.5 - font_size * 0.25, icon_sz, icon_sz), false)
+					canvas.draw_string(font, Vector2(x_start + icon_sz + icon_gap, 0), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_color)
 					canvas.draw_set_transform(Vector2.ZERO, 0.0)
 
 func _draw_dashed_line(canvas: CanvasItem, from: Vector2, to: Vector2, color: Color, width: float, dash: float, gap: float) -> void:
@@ -377,23 +383,24 @@ func animate_cargo(moves: Array[Dictionary], speed_scale: float = 1.0) -> void:
 		var item_def: ItemDef = GameData.items.get(move.item_id)
 		if not item_def:
 			continue
-		var dot := _CargoCircle.new(item_def.color)
+		var dot := _CargoIcon.new(item_def)
 		_cargo_layer.add_child(dot)
-		dot.position = from_node.get_center()
+		var half := Vector2(_CargoIcon.CARGO_SIZE / 2.0, _CargoIcon.CARGO_SIZE / 2.0)
+		dot.position = from_node.get_center() - half
 		var tw := create_tween()
-		tw.tween_property(dot, "position", to_node.get_center(), 0.8 / speed_scale).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(dot, "position", to_node.get_center() - half, 0.8 / speed_scale).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		tw.tween_callback(dot.queue_free)
 		tweens.append(tw)
 	if not tweens.is_empty():
 		await tweens.back().finished
 
-class _CargoCircle extends Control:
-	var _color: Color
-	func _init(c: Color) -> void:
-		_color = c
-		custom_minimum_size = Vector2(8, 8)
+class _CargoIcon extends TextureRect:
+	const CARGO_SIZE := 24
+	func _init(item_def: ItemDef) -> void:
+		if item_def and item_def.sprite:
+			texture = item_def.sprite
+		custom_minimum_size = Vector2(CARGO_SIZE, CARGO_SIZE)
 		size = custom_minimum_size
+		stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-	func _draw() -> void:
-		draw_circle(Vector2(4, 4), 4.0, _color)
-		draw_circle(Vector2(4, 4), 6.0, Color(_color, 0.2))
