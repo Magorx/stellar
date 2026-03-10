@@ -7,6 +7,7 @@ const HEADER_COLOR := Color(0.4, 0.95, 0.75, 1.0)
 const TEXT_COLOR := Color(0.5, 0.85, 0.7, 0.85)
 const DIM_COLOR := Color(0.4, 0.6, 0.55, 0.6)
 
+var _item_icon: TextureRect
 var _title_label: Label
 var _price_label: Label
 var _amount_slider: HSlider
@@ -38,10 +39,20 @@ func _ready() -> void:
 	vbox.add_theme_constant_override("separation", 8)
 	add_child(vbox)
 
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 6)
+	vbox.add_child(title_row)
+
+	_item_icon = TextureRect.new()
+	_item_icon.custom_minimum_size = Vector2(20, 20)
+	_item_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_item_icon.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	title_row.add_child(_item_icon)
+
 	_title_label = Label.new()
 	_title_label.add_theme_color_override("font_color", HEADER_COLOR)
 	_title_label.add_theme_font_size_override("font_size", 15)
-	vbox.add_child(_title_label)
+	title_row.add_child(_title_label)
 
 	_price_label = Label.new()
 	_price_label.add_theme_color_override("font_color", DIM_COLOR)
@@ -109,6 +120,8 @@ func _setup(item_id: StringName, is_buy: bool, unit_price: float, max_amount: fl
 	var display_name: String = item_def.name if item_def else str(item_id)
 	var action := "BUY" if is_buy else "SELL"
 
+	_item_icon.texture = item_def.sprite if item_def else null
+	_item_icon.visible = _item_icon.texture != null
 	_title_label.text = "%s %s" % [action, display_name]
 	_price_label.text = "Unit price: %.1f$" % unit_price
 

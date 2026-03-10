@@ -65,6 +65,10 @@ func desires_item(item_id: StringName) -> bool:
 			return true
 	return false
 
+## Returns stock available for local use (inventory minus route-reserved transit cargo).
+func get_available(item_id: StringName) -> float:
+	return maxf(0.0, inventory.get_amount(item_id) - route_reserved.get(item_id, 0.0))
+
 func is_item_legal(item_id: StringName) -> bool:
 	if laws.has(item_id) and laws[item_id].has("legal_override"):
 		var override = laws[item_id]["legal_override"]

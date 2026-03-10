@@ -10,6 +10,7 @@ var galaxy: Galaxy
 var player: Player
 var _moving := false
 var _advancing := false
+var _debug_planet_id: int = -1  # Planet shown in debug panel; -1 = player's current planet
 
 @onready var galaxy_map: GalaxyMap = get_node_or_null(^"%GalaxyMap")
 @onready var hud: HUD = get_node_or_null(^"%HUD")
@@ -243,6 +244,7 @@ func _on_travel_finished() -> void:
 	_finish_move(_pending_move_planet_id)
 
 func _finish_move(planet_id: int) -> void:
+	_debug_planet_id = planet_id
 	if galaxy_map:
 		galaxy_map.update_player_position(planet_id)
 	advance_turn()
@@ -250,6 +252,7 @@ func _finish_move(planet_id: int) -> void:
 func _on_map_planet_inspected(planet_id: int) -> void:
 	var planet := galaxy.get_planet(planet_id)
 	if planet:
+		_debug_planet_id = planet_id
 		if debug_panel:
 			debug_panel.update_panel(planet, galaxy)
 		if notification_log:
@@ -282,7 +285,7 @@ func _on_sell_requested(item_id: StringName) -> void:
 	if not trade_dialog or _moving:
 		return
 	var planet := get_current_planet()
-	var unit_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman)
+	var unit_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman, galaxy.mean_gold)
 	var max_amt := ActionHandler.max_sellable(player, galaxy, item_id)
 	if max_amt < 0.1:
 		return
@@ -329,10 +332,13 @@ func _refresh_ui() -> void:
 		planet_panel.update_panel(get_current_planet(), player, galaxy)
 	if player_panel:
 		player_panel.update_panel(player)
+	var debug_planet := galaxy.get_planet(_debug_planet_id) if _debug_planet_id >= 0 else get_current_planet()
+	if not debug_planet:
+		debug_planet = get_current_planet()
 	if debug_panel:
-		debug_panel.update_panel(get_current_planet(), galaxy)
+		debug_panel.update_panel(debug_planet, galaxy)
 	if notification_log:
-		notification_log.update_context(get_current_planet(), galaxy)
+		notification_log.update_context(debug_planet, galaxy)
 
 func _snapshot_prices() -> Dictionary:
 	var snapshot := {}

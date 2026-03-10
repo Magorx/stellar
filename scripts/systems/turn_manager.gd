@@ -11,6 +11,9 @@ static func execute_turn(galaxy: Galaxy) -> int:
 	galaxy.current_turn += 1
 	DebugLog.begin_turn(galaxy.current_turn)
 
+	# Update galaxy-wide mean gold for inflation pricing
+	galaxy.update_mean_gold()
+
 	# Randomize per-turn price noise
 	EventSystem.randomize_price_noise(galaxy)
 

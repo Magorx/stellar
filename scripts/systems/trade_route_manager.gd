@@ -4,8 +4,8 @@ extends RefCounted
 const ROUTE_MAX_HOPS := 5
 const ROUTE_DEFAULT_TAX_PER_HOP := 0.05  # gold per ton
 const ROUTE_CANCEL_AFTER_UNPROFITABLE := 3
-const ROUTE_MAX_PER_PLANET := 3
-const ROUTE_BANDWIDTH := 2.0  # tons per route per turn
+const ROUTE_MAX_PER_PLANET := 10
+const ROUTE_BANDWIDTH := 3.0     # tons per route per turn
 const FUEL_PER_HOP := 0.2        # fuel tons consumed per hop per cargo shipment (split 50/50)
 const THEFT_BASE_CHANCE := 0.25  # max theft probability (at reputation -100)
 const THEFT_MEMORY_TURNS := 20   # how long planets remember thieves
@@ -88,7 +88,7 @@ static func match_global_orders(galaxy: Galaxy) -> void:
 			route.buyer_planet_id = buy.planet_id
 			route.item_id = sell.item_id
 			route.amount_per_turn = minf(minf(buy.amount, sell.amount), ROUTE_BANDWIDTH * galaxy.economy.trade_bandwidth_multiplier)
-			route.agreed_price = sell.price
+			route.agreed_price = snapped((buy.price + sell.price) / 2.0, 0.1)
 			route.path = path
 			route.active = true
 
@@ -290,14 +290,18 @@ static func execute_routes(galaxy: Galaxy) -> void:
 		var buyer_fuel: float = snapped(fuel_needed - seller_fuel, 0.1)
 		var has_seller_fuel: bool = seller_fuel < 0.1 or seller.inventory.get_amount(&"fuel") >= seller_fuel - 0.001
 		var has_buyer_fuel: bool = buyer_fuel < 0.1 or buyer.inventory.get_amount(&"fuel") >= buyer_fuel - 0.001
+		var fuel_used: float = 0.0
 		if not has_seller_fuel or not has_buyer_fuel:
-			continue  # stall route this turn — no fuel
+			# Stalled — record routes with 0 fuel used, then skip loading
+			_record_route_snapshot(route, fuel_needed, 0.0)
+			continue
 
 		# Deduct fuel
 		if seller_fuel >= 0.1:
 			seller.inventory.remove(&"fuel", seller_fuel)
 		if buyer_fuel >= 0.1:
 			buyer.inventory.remove(&"fuel", buyer_fuel)
+		fuel_used = seller_fuel + buyer_fuel
 
 		var load_amount: float = minf(route.amount_per_turn, seller.inventory.get_amount(route.item_id))
 		# Don't load reserved goods
@@ -308,6 +312,30 @@ static func execute_routes(galaxy: Galaxy) -> void:
 		if load_amount >= 0.1:
 			_reserve(seller, route.item_id, load_amount)
 			route.cargo_in_transit[seller.id] = route.cargo_in_transit.get(seller.id, 0.0) + load_amount
+
+		_record_route_snapshot(route, fuel_needed, fuel_used)
+
+static func _record_route_snapshot(route: TradeRoute, fuel_needed: float, fuel_used: float) -> void:
+	var cargo_snap: Dictionary = {}
+	for pid: int in route.cargo_in_transit:
+		if route.cargo_in_transit[pid] >= 0.1:
+			cargo_snap[pid] = route.cargo_in_transit[pid]
+	var data := {
+		"route_id": route.id,
+		"item_id": route.item_id,
+		"seller_id": route.seller_planet_id,
+		"buyer_id": route.buyer_planet_id,
+		"path": Array(route.path),
+		"amount_per_turn": route.amount_per_turn,
+		"agreed_price": route.agreed_price,
+		"turns_active": route.turns_active,
+		"hop_taxes": route.hop_taxes.duplicate(),
+		"cargo_in_transit": cargo_snap,
+		"fuel_needed": fuel_needed,
+		"fuel_used": fuel_used,
+	}
+	for pid: int in route.path:
+		DebugLog.record_route(pid, data)
 
 ## Cancel unprofitable routes.
 static func evaluate_routes(galaxy: Galaxy) -> void:

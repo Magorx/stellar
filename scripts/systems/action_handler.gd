@@ -63,7 +63,7 @@ static func sell(player: Player, galaxy: Galaxy, item_id: StringName, amount: fl
 	if not player.inventory.has(item_id, amount):
 		return [ActionResult.NOT_ENOUGH_STOCK, 0.0]
 
-	var unit_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman)
+	var unit_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman, galaxy.mean_gold)
 	var total: float = snapped(unit_price * amount, 0.1)
 
 	# Planet must pay from its gold — limit to what it can afford
@@ -142,7 +142,7 @@ static func max_sellable(player: Player, galaxy: Galaxy, item_id: StringName) ->
 	var planet := galaxy.get_planet(player.current_planet_id)
 	if not planet:
 		return have
-	var unit_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman)
+	var unit_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman, galaxy.mean_gold)
 	if unit_price <= 0.001:
 		return 0.0
 	var planet_afford: float = snapped(planet.inventory.get_amount(&"gold") / unit_price, 0.1)

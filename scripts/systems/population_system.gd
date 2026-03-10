@@ -61,14 +61,15 @@ static func _consume_and_get_satisfaction(planet: Planet) -> Array:
 		for tier_item_id: StringName in wish_def.tiers:
 			if remaining < 0.1:
 				break
-			var available := planet.inventory.get_amount(tier_item_id)
-			var reserved: float = planet.route_reserved.get(tier_item_id, 0.0)
-			available = maxf(0.0, available - reserved)
+			var available: float = planet.get_available(tier_item_id)
 			if available < 0.1:
 				continue
 			var mult: float = wish_def.tier_multipliers.get(tier_item_id, 1.0)
 			var tons_needed: float = remaining / mult
 			var take: float = snapped(minf(tons_needed, available), 0.1)
+			# Ensure minimum 0.1 spend when any amount is needed and available
+			if take < 0.1 and remaining > 0.0 and available >= 0.1:
+				take = 0.1
 			if take > 0.0:
 				planet.inventory.remove(tier_item_id, take)
 				var satisfied: float = take * mult
@@ -76,7 +77,7 @@ static func _consume_and_get_satisfaction(planet: Planet) -> Array:
 				remaining -= satisfied
 				consumed_items.append({"item_id": tier_item_id, "amount": take})
 
-		var fulfillment: float = total_satisfied / required if required > 0.0 else 1.0
+		var fulfillment: float = minf(total_satisfied / required, 1.3) if required > 0.0 else 1.0
 		fulfillments.append({"wish_id": wish_id, "consumed": total_satisfied, "required": required, "consumed_items": consumed_items})
 
 		if wish_def.is_primary:
@@ -132,6 +133,9 @@ static func _consume_consumables(planet: Planet) -> void:
 static func _apply_growth(planet: Planet, sat: float, galaxy: Galaxy) -> void:
 	var growth_rate: float = lerpf(DECLINE_MAX, GROWTH_MAX, sat) * galaxy.economy.population_growth_multiplier
 	var delta: float = snapped(planet.population * growth_rate, 0.1)
+	# Guarantee minimum +0.1 growth when rate is positive but rounds to zero (e.g. pop 1)
+	if delta == 0.0 and growth_rate > 0.0:
+		delta = 0.1
 	planet.population = clampf(planet.population + delta, MIN_POPULATION, planet.max_population)
 	planet.population = snapped(planet.population, 0.1)
 

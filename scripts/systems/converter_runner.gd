@@ -99,8 +99,10 @@ static func get_repair_gold_cost(conv_id: StringName) -> float:
 	return snapped(gold_in_cost * converter.repair_cost, 0.1)
 
 static func _run_once(planet: Planet, converter: ConverterDef) -> bool:
-	if not converter.can_run(planet.inventory.get_all_items()):
-		return false
+	# Check against available stock (excludes route-reserved transit cargo)
+	for item_id in converter.inputs:
+		if planet.get_available(item_id) < converter.inputs[item_id] - 0.001:
+			return false
 	for item_id in converter.inputs:
 		planet.inventory.remove(item_id, converter.inputs[item_id])
 	for item_id in converter.outputs:

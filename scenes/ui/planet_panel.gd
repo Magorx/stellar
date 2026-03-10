@@ -44,11 +44,12 @@ func _ready() -> void:
 	vbox.add_child(sep)
 
 	# Header row
-	var header := _make_row(vbox)
-	_add_cell(header, "ITEM", DIM_COLOR, 100, 11)
-	_add_cell(header, "STOCK", DIM_COLOR, 50, 11)
-	_add_cell(header, "BUY", DIM_COLOR, 45, 11)
-	_add_cell(header, "SELL", DIM_COLOR, 45, 11)
+	var header := _make_row(vbox, true)
+	_add_item_icon(header, null)
+	_add_cell(header, "ITEM", DIM_COLOR, 0, 11, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_add_cell(header, "STOCK", DIM_COLOR, 50, 11, HORIZONTAL_ALIGNMENT_CENTER)
+	_add_cell(header, "BUY", DIM_COLOR, 45, 11, HORIZONTAL_ALIGNMENT_CENTER)
+	_add_cell(header, "SELL", DIM_COLOR, 45, 11, HORIZONTAL_ALIGNMENT_CENTER)
 
 	var items_scroll := SnappingScroll.new(ROW_HEIGHT, 6)
 	vbox.add_child(items_scroll)
@@ -103,23 +104,25 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 		var is_legal := planet.is_item_legal(item_id)
 		var amount: float = planet.inventory.get_amount(item_id)
 		var buy_price := PriceCalculator.get_buy_price(planet, item_id, player.salesman)
-		var sell_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman)
+		var sell_price := PriceCalculator.get_sell_price(planet, item_id, player.salesman, _galaxy.mean_gold)
 		var display_name: String = item_def.name
 
 		var row := _make_row(_items_container, true)
 
 		if not is_legal:
-			# Show embargoed/illegal items in red with no trade buttons
-			_add_cell(row, display_name, LOSS_COLOR, 100, 12)
-			_add_cell(row, "%.1f" % amount, LOSS_COLOR, 50, 12)
-			_add_cell(row, "BAN", LOSS_COLOR, 45, 12)
-			_add_cell(row, "BAN", LOSS_COLOR, 45, 12)
+			# Show embargoed/illegal items — only BAN labels are red
+			_add_item_icon(row, item_def)
+			_add_cell(row, display_name, TEXT_COLOR, 0, 12, HORIZONTAL_ALIGNMENT_LEFT, true)
+			_add_cell(row, "%.1f" % amount, TEXT_COLOR, 50, 12, HORIZONTAL_ALIGNMENT_CENTER)
+			_add_cell(row, "BAN", LOSS_COLOR, 45, 12, HORIZONTAL_ALIGNMENT_CENTER)
+			_add_cell(row, "BAN", LOSS_COLOR, 45, 12, HORIZONTAL_ALIGNMENT_CENTER)
 			continue
 
 		# Item name
-		_add_cell(row, display_name, TEXT_COLOR, 100, 12)
+		_add_item_icon(row, item_def)
+		_add_cell(row, display_name, TEXT_COLOR, 0, 12, HORIZONTAL_ALIGNMENT_LEFT, true)
 		# Stock
-		_add_cell(row, "%.1f" % amount, TEXT_COLOR, 50, 12)
+		_add_cell(row, "%.1f" % amount, TEXT_COLOR, 50, 12, HORIZONTAL_ALIGNMENT_CENTER)
 		# Buy price — only show if planet has stock
 		var has_stock := amount > 0.001
 		if has_stock:
@@ -129,7 +132,7 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 			var buy_btn := _add_button(row, "%.1f$" % buy_price, buy_col, 45)
 			buy_btn.pressed.connect(func(): item_buy_requested.emit(item_id))
 		else:
-			_add_cell(row, "-", DIM_COLOR, 45, 12)
+			_add_cell(row, "-", DIM_COLOR, 45, 12, HORIZONTAL_ALIGNMENT_CENTER)
 		# Sell price — only show if player has this item
 		var player_has := player.inventory.get_amount(item_id) > 0.001
 		if player_has:
@@ -144,7 +147,7 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 			underline.border_width_bottom = 1
 			sell_btn.add_theme_stylebox_override("normal", underline)
 		else:
-			_add_cell(row, "-", DIM_COLOR, 45, 12)
+			_add_cell(row, "-", DIM_COLOR, 45, 12, HORIZONTAL_ALIGNMENT_CENTER)
 
 	# Converters
 	for child in _converters_container.get_children():
@@ -224,20 +227,37 @@ func _make_row(parent: Node, fixed_height: bool = false) -> HBoxContainer:
 	parent.add_child(row)
 	return row
 
-func _add_cell(parent: Node, text: String, color: Color, min_w: float, font_size: int = 12) -> Label:
+func _add_cell(parent: Node, text: String, color: Color, min_w: float, font_size: int = 12, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, expand: bool = false) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.custom_minimum_size.x = min_w
 	lbl.add_theme_color_override("font_color", color)
 	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.horizontal_alignment = alignment
+	if expand:
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	else:
+		lbl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(lbl)
 	return lbl
+
+func _add_item_icon(parent: Node, item_def: ItemDef) -> void:
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(16, 16)
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	if item_def and item_def.sprite:
+		icon.texture = item_def.sprite
+	parent.add_child(icon)
 
 func _add_button(parent: Node, text: String, color: Color, min_w: float) -> Button:
 	var btn := Button.new()
 	btn.text = text
 	btn.custom_minimum_size.x = min_w
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	btn.flat = true
+	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn.add_theme_color_override("font_color", color)
 	btn.add_theme_color_override("font_hover_color", Color(1, 1, 1))
 	btn.add_theme_font_size_override("font_size", 12)

@@ -42,7 +42,10 @@ func _ready() -> void:
 	var inv_header := HBoxContainer.new()
 	inv_header.add_theme_constant_override("separation", 4)
 	vbox.add_child(inv_header)
-	_add_cell(inv_header, "ITEM", DIM_COLOR, 90, 11)
+	var spacer := Control.new()
+	spacer.custom_minimum_size.x = 16
+	inv_header.add_child(spacer)
+	_add_cell(inv_header, "ITEM", DIM_COLOR, 74, 11)
 	_add_cell(inv_header, "AMT", DIM_COLOR, 45, 11)
 	_add_cell(inv_header, "AVG$", DIM_COLOR, 45, 11)
 
@@ -83,7 +86,8 @@ func update_panel(player: Player) -> void:
 
 		var row := _make_row(_items_container)
 
-		_add_cell(row, display_name, TEXT_COLOR, 90, 12)
+		_add_item_icon(row, item_def)
+		_add_cell(row, display_name, TEXT_COLOR, 74, 12)
 		_add_cell(row, "%.1ft" % amount, TEXT_COLOR, 45, 12)
 		if item_id != &"gold" and player.cost_basis.has(item_id):
 			_add_cell(row, "%.1f$" % player.cost_basis[item_id], DIM_COLOR, 45, 12)
@@ -114,6 +118,15 @@ func _make_row(parent: Node) -> HBoxContainer:
 	wrapper.add_child(row)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	return row
+
+func _add_item_icon(parent: Node, item_def: ItemDef) -> void:
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(16, 16)
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	if item_def and item_def.sprite:
+		icon.texture = item_def.sprite
+	parent.add_child(icon)
 
 func _add_cell(parent: Node, text: String, color: Color, min_w: float, font_size: int = 12) -> Label:
 	var lbl := Label.new()

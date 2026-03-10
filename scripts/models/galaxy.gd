@@ -7,8 +7,16 @@ var last_event_messages: Array[String] = []  # populated by TurnManager each tur
 var trade_routes: Array = []  # Array of TradeRoute
 var next_route_id: int = 0
 var economy: GalaxyEconomy = GalaxyEconomy.new()
+var mean_gold: float = 15.0  # galaxy-wide average gold per planet, updated each turn
 
 enum Phase { EXTRACTION, PRODUCTION, TRADE }
+
+func update_mean_gold() -> void:
+	var total := 0.0
+	var all := get_all_planets()
+	for planet: Planet in all:
+		total += planet.inventory.get_amount(&"gold")
+	mean_gold = total / maxf(all.size(), 1.0)
 
 func get_planet(id: int) -> Planet:
 	return planets.get(id)

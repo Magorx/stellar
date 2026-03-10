@@ -534,42 +534,88 @@ func _consumed_tiers_str(consumed_items: Array) -> String:
 # ---- Tab 4: Trade Routes ----
 
 func _build_routes_tab(planet: Planet) -> void:
-	if not _galaxy:
-		_add_label("No galaxy data", DIM_COLOR, 12)
-		return
-	var routes: Array = []
-	for route in _galaxy.trade_routes:
-		if route.active and planet.id in route.path:
-			routes.append(route)
+	var turn := _get_viewed_turn()
+	var routes: Array = DebugLog.get_routes_for(planet.id, turn)
+
 	if routes.is_empty():
-		_add_label("No active routes", DIM_COLOR, 12)
+		# Fallback: if viewing current turn and no recorded data yet, show live
+		if _viewed_turn < 0 and _galaxy:
+			var live: Array = []
+			for route in _galaxy.trade_routes:
+				if route.active and planet.id in route.path:
+					live.append(route)
+			if live.is_empty():
+				_add_label("No active routes", DIM_COLOR, 12)
+				return
+			for route in live:
+				_build_live_route_entry(planet, route)
+			return
+		_add_label("No route data this turn", DIM_COLOR, 12)
 		return
-	for route in routes:
-		var item_name := _item_name(route.item_id)
-		var seller_name := _planet_name(route.seller_planet_id)
-		var buyer_name := _planet_name(route.buyer_planet_id)
+
+	for r: Dictionary in routes:
+		var item_name := _item_name(r["item_id"])
+		var seller_name := _planet_name(r["seller_id"])
+		var buyer_name := _planet_name(r["buyer_id"])
 		var role := "RELAY"
-		if route.seller_planet_id == planet.id:
+		if r["seller_id"] == planet.id:
 			role = "SELLER"
-		elif route.buyer_planet_id == planet.id:
+		elif r["buyer_id"] == planet.id:
 			role = "BUYER"
-		_add_label("#%d %s [%s]" % [route.id, item_name, role], HEADER_COLOR, 12)
+		_add_label("#%d %s [%s]" % [r["route_id"], item_name, role], HEADER_COLOR, 12)
 		_add_label("  %s → %s" % [seller_name, buyer_name], TEXT_COLOR, 11)
 		# Path with cargo positions
 		var path_parts: Array[String] = []
-		for pid in route.path:
+		var r_path: Array = r.get("path", [])
+		var r_cargo: Dictionary = r.get("cargo_in_transit", {})
+		for pid in r_path:
 			var pname := _planet_name(pid)
-			var cargo: float = route.cargo_in_transit.get(pid, 0.0)
+			var cargo: float = r_cargo.get(pid, 0.0)
 			if cargo >= 0.1:
 				path_parts.append("%s(%.1ft)" % [pname, cargo])
 			else:
 				path_parts.append(pname)
 		_add_label("  path: %s" % " → ".join(path_parts), DIM_COLOR, 10)
-		_add_label("  %.1ft/turn @ %.1f$/t  T%d" % [route.amount_per_turn, route.agreed_price, route.turns_active], TEXT_COLOR, 10)
+		_add_label("  %.1ft/turn @ %.1f$/t  T%d" % [r["amount_per_turn"], r["agreed_price"], r["turns_active"]], TEXT_COLOR, 10)
 		# Taxes
-		if not route.hop_taxes.is_empty():
+		var r_taxes: Dictionary = r.get("hop_taxes", {})
+		if not r_taxes.is_empty():
 			var tax_parts: Array[String] = []
-			for tid in route.hop_taxes:
-				tax_parts.append("%s:%.2f$/t" % [_planet_name(tid), route.hop_taxes[tid]])
+			for tid in r_taxes:
+				tax_parts.append("%s:%.2f$/t" % [_planet_name(tid), r_taxes[tid]])
 			_add_label("  tax: %s" % ", ".join(tax_parts), WARN_COLOR, 10)
+		# Fuel
+		var fuel_needed: float = r.get("fuel_needed", 0.0)
+		var fuel_used: float = r.get("fuel_used", 0.0)
+		var fuel_short := fuel_needed > 0.0 and fuel_used < fuel_needed - 0.001
+		var fuel_color := Color(1.0, 0.35, 0.3, 0.6) if fuel_short else DIM_COLOR
+		_add_label("  fuel: %.1f / %.1f" % [fuel_used, fuel_needed], fuel_color, 10)
 		_add_separator()
+
+func _build_live_route_entry(planet: Planet, route: TradeRoute) -> void:
+	var item_name := _item_name(route.item_id)
+	var seller_name := _planet_name(route.seller_planet_id)
+	var buyer_name := _planet_name(route.buyer_planet_id)
+	var role := "RELAY"
+	if route.seller_planet_id == planet.id:
+		role = "SELLER"
+	elif route.buyer_planet_id == planet.id:
+		role = "BUYER"
+	_add_label("#%d %s [%s]" % [route.id, item_name, role], HEADER_COLOR, 12)
+	_add_label("  %s → %s" % [seller_name, buyer_name], TEXT_COLOR, 11)
+	var path_parts: Array[String] = []
+	for pid in route.path:
+		var pname := _planet_name(pid)
+		var cargo: float = route.cargo_in_transit.get(pid, 0.0)
+		if cargo >= 0.1:
+			path_parts.append("%s(%.1ft)" % [pname, cargo])
+		else:
+			path_parts.append(pname)
+	_add_label("  path: %s" % " → ".join(path_parts), DIM_COLOR, 10)
+	_add_label("  %.1ft/turn @ %.1f$/t  T%d" % [route.amount_per_turn, route.agreed_price, route.turns_active], TEXT_COLOR, 10)
+	if not route.hop_taxes.is_empty():
+		var tax_parts: Array[String] = []
+		for tid in route.hop_taxes:
+			tax_parts.append("%s:%.2f$/t" % [_planet_name(tid), route.hop_taxes[tid]])
+		_add_label("  tax: %s" % ", ".join(tax_parts), WARN_COLOR, 10)
+	_add_separator()

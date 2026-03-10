@@ -32,7 +32,7 @@ static func _register_items() -> void:
 	_item(&"metal",           "Metal",           0.8,  false, false, Color(0.7, 0.7, 0.8))
 	_item(&"food",            "Food",            0.8,  false, false, Color(0.9, 0.6, 0.1))
 	_item(&"drugs",           "Drugs",           1.5,  true,  false, Color(0.8, 0.2, 0.8))
-	_item(&"fuel",            "Fuel",            1.0,  false, false, Color(0.9, 0.5, 0.1))
+	_item(&"fuel",            "Fuel",            0.2,  false, false, Color(0.9, 0.5, 0.1))
 
 	# Tier 2 — Intermediate
 	_item(&"machinery",       "Machinery",       2.5,  false, false, Color(0.4, 0.5, 0.9))
@@ -62,6 +62,11 @@ static func _item(id: StringName, item_name: String, price: float, illegal: bool
 	d.is_illegal = illegal
 	d.is_consumable = consumable
 	d.color = item_color
+	var sprite_path := "res://assets/image/items/%s.png" % id
+	if ResourceLoader.exists(sprite_path):
+		d.sprite = load(sprite_path)
+	elif ResourceLoader.exists("res://assets/image/items/box.png"):
+		d.sprite = load("res://assets/image/items/box.png")
 	items[id] = d
 
 # ---- Converters ----
@@ -100,8 +105,8 @@ static func _register_converters() -> void:
 		{&"machinery": 5.0, &"gold": 20.0})
 
 	_converter(&"fuel_refinery", "Fuel Refinery",
-		{&"chemicals": 2.0},
-		{&"fuel": 1.0},
+		{&"chemicals": 1.0},
+		{&"fuel": 5.0},
 		{&"machinery": 3.0, &"gold": 12.0})
 
 	# Tier 2 Producers

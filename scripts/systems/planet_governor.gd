@@ -304,6 +304,12 @@ static func _plan_sell_orders(planet: Planet, galaxy: Galaxy, plan: TurnPlan) ->
 	# Calculate consumption per turn for each item
 	var consumption := _estimate_consumption(planet)
 
+	# Count active routes this planet participates in (as seller or buyer)
+	var active_route_count := 0
+	for route in galaxy.trade_routes:
+		if route.active and (route.seller_planet_id == planet.id or route.buyer_planet_id == planet.id):
+			active_route_count += 1
+
 	for item_id: StringName in GameData.items:
 		if item_id == &"gold":
 			continue
@@ -312,10 +318,14 @@ static func _plan_sell_orders(planet: Planet, galaxy: Galaxy, plan: TurnPlan) ->
 		var available: float = stock - reserved
 		var per_turn: float = consumption.get(item_id, 0.0)
 		var keep: float = per_turn * BUFFER_TURNS
+		# Fuel: reserve enough for current routes + 1 anticipated new route
+		if item_id == &"fuel":
+			var fuel_keep: float = BUFFER_TURNS * (active_route_count + 1)
+			keep = maxf(keep, fuel_keep)
 		var surplus: float = snapped(available - keep, 0.1)
 		if surplus < 0.1:
 			continue
-		var market := PriceCalculator.get_market_price(planet, item_id)
+		var market := PriceCalculator.get_market_price_sell(planet, item_id, galaxy.mean_gold)
 		var sell_price: float = snapped(market * _get_sell_multiplier(planet, item_id, galaxy), 0.1)
 		plan.sell_orders.append(TradeOrder.create(item_id, surplus, sell_price, planet.id, false))
 
@@ -335,12 +345,12 @@ static func _estimate_consumption(planet: Planet) -> Dictionary:
 		for tier_item_id: StringName in wish_def.tiers:
 			if remaining < 0.1:
 				break
-			var available := planet.inventory.get_amount(tier_item_id)
-			var reserved: float = planet.route_reserved.get(tier_item_id, 0.0)
-			available = maxf(0.0, available - reserved)
+			var available: float = planet.get_available(tier_item_id)
 			var mult: float = wish_def.tier_multipliers.get(tier_item_id, 1.0)
 			var tons_needed: float = remaining / mult
 			var take: float = minf(tons_needed, available)
+			if take < 0.1 and remaining > 0.0 and available >= 0.1:
+				take = 0.1
 			if take >= 0.1:
 				consumption[tier_item_id] = consumption.get(tier_item_id, 0.0) + take
 				remaining -= take * mult
