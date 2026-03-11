@@ -14,6 +14,7 @@ const MAP_PADDING := 60.0
 const SHIP_COLOR := Color(1.0, 0.9, 0.3, 0.9)
 
 const PlanetNodeScene := preload("res://scenes/galaxy_map/planet_node.tscn")
+const StellarColorscheme := preload("res://addons/space_generator/BackgroundGenerator/StellarColorscheme.tres")
 
 var _planet_nodes: Dictionary = {}  # planet_id -> PlanetNode
 var _galaxy: Galaxy
@@ -31,6 +32,11 @@ var _drag_start := Vector2.ZERO
 var _ship_pos := Vector2.ZERO
 var _ship_visible := false
 
+# Parallax
+const BG_PARALLAX := 0.2
+const LABEL_PARALLAX := 0.05
+
+@onready var _background_layer = %BackgroundLayer
 @onready var _routes_layer := %RoutesLayer
 @onready var _planets_layer := %PlanetsLayer
 @onready var _cargo_layer := %CargoLayer
@@ -38,6 +44,7 @@ var _ship_visible := false
 func _ready() -> void:
 	clip_contents = true
 	_planets_layer.mouse_filter = Control.MOUSE_FILTER_PASS
+	_background_layer.visible = Settings.show_space_background
 
 func setup(galaxy: Galaxy, player_planet_id: int) -> void:
 	_galaxy = galaxy
@@ -47,7 +54,26 @@ func setup(galaxy: Galaxy, player_planet_id: int) -> void:
 	if current:
 		_adjacent_ids = current.adjacent_ids.duplicate()
 
+	_setup_background()
 	_build_map()
+
+func _setup_background() -> void:
+	if not _background_layer:
+		return
+	_background_layer.visible = Settings.show_space_background
+	if not Settings.show_space_background:
+		return
+	# Use deterministic seed from galaxy planet count (stable per galaxy)
+	var bg_seed: float = _galaxy.get_all_planets().size() * 7.31
+	_background_layer.set_colors(StellarColorscheme, BG_COLOR)
+	_background_layer.set_background_color(BG_COLOR)
+	_background_layer.reduce_background = true
+	_background_layer.toggle_reduce_background()  # applies to shaders
+	_background_layer.toggle_reduce_background()  # reset flag
+	# Set reduce_background directly on shader params
+	_background_layer.get_node("StarStuff").material.set_shader_parameter("reduce_background", true)
+	_background_layer.get_node("Nebulae").material.set_shader_parameter("reduce_background", true)
+	_background_layer.generate_with_seed(bg_seed)
 
 func update_player_position(planet_id: int) -> void:
 	_player_planet_id = planet_id
@@ -157,7 +183,6 @@ func _draw_trade_routes(canvas: CanvasItem) -> void:
 	var font_size := 9
 
 	# --- Phase 1: Collect active routes and their edge usage ---
-	# Each entry: { route, item_def, edges: [{ edge_key, side_char, hop_from, hop_to }] }
 	var route_infos: Array[Dictionary] = []
 	for route: TradeRoute in _galaxy.trade_routes:
 		if not route.active:
@@ -177,12 +202,9 @@ func _draw_trade_routes(canvas: CanvasItem) -> void:
 			route_infos.append({"route": route, "item_def": item_def, "edges": edges})
 
 	# --- Phase 2: Greedy lane assignment ---
-	# edge_lanes: "edge_key:side_char" -> Array of occupied lane indices
 	var edge_lanes: Dictionary = {}
-	# route_lane[i] = assigned lane for route_infos[i]
 	var route_lanes: Array[int] = []
 	for info: Dictionary in route_infos:
-		# Find the lowest lane free on ALL edges of this route (per side)
 		var lane := 0
 		while true:
 			var fits := true
@@ -196,7 +218,6 @@ func _draw_trade_routes(canvas: CanvasItem) -> void:
 				break
 			lane += 1
 		route_lanes.append(lane)
-		# Record lane as occupied on all edges
 		for e: Dictionary in info["edges"]:
 			var key: String = e["edge_key"] + ":" + e["side_char"]
 			if not edge_lanes.has(key):
@@ -204,7 +225,6 @@ func _draw_trade_routes(canvas: CanvasItem) -> void:
 			edge_lanes[key].append(lane)
 
 	# --- Phase 3: Determine outermost lane per edge-side for labeling ---
-	# outermost_lane: "edge_key:side_char" -> max lane index
 	var outermost_lane: Dictionary = {}
 	for key: String in edge_lanes:
 		var lanes: Array = edge_lanes[key]
@@ -232,13 +252,10 @@ func _draw_trade_routes(canvas: CanvasItem) -> void:
 			var from_pos := from_node.get_center()
 			var to_pos := to_node.get_center()
 			var flow_dir := (to_pos - from_pos).normalized()
-			# Canonical perpendicular: always based on lo→hi direction for consistent sides
 			var canonical_perp: Vector2
 			if e["side_char"] == "f":
-				# Route goes lo→hi, so flow_dir IS canonical
 				canonical_perp = flow_dir.rotated(PI / 2.0)
 			else:
-				# Route goes hi→lo, so canonical is the reverse
 				canonical_perp = (-flow_dir).rotated(PI / 2.0)
 			var side := -1.0 if e["side_char"] == "f" else 1.0
 			var edge_dir := flow_dir
@@ -265,7 +282,6 @@ func _draw_trade_routes(canvas: CanvasItem) -> void:
 					var flipped := angle > PI / 2.0 or angle < -PI / 2.0
 					if flipped:
 						angle += PI
-					# Nudge label just outside the line
 					var label_dist := dist + 2.0
 					var nudge := side * label_dist
 					if (side > 0.0) != flipped:
@@ -326,7 +342,6 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 	elif event is InputEventPanGesture:
 		var pg := event as InputEventPanGesture
-		# Two-finger vertical pan on trackpad = zoom
 		_apply_zoom(1.0 - pg.delta.y * 0.1, pg.position)
 		accept_event()
 
@@ -344,6 +359,13 @@ func _apply_transform() -> void:
 	_routes_layer.scale = Vector2(_zoom, _zoom)
 	_cargo_layer.position = _pan_offset
 	_cargo_layer.scale = Vector2(_zoom, _zoom)
+	# Parallax background — moves at reduced rate
+	if _background_layer and _background_layer.visible:
+		_background_layer.position = _pan_offset * BG_PARALLAX
+	# Update label parallax on planet nodes
+	var label_offset := _pan_offset * LABEL_PARALLAX / _zoom
+	for node: PlanetNode in _planet_nodes.values():
+		node.label_parallax_offset = label_offset
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BG_COLOR)
@@ -374,10 +396,9 @@ func refresh_planet_stats() -> void:
 func animate_cargo(moves: Array[Dictionary], speed_scale: float = 1.0) -> void:
 	if moves.is_empty():
 		return
-	var stagger := 0.12 / speed_scale  # delay between icons on the same edge
+	var stagger := 0.12 / speed_scale
 	var travel_time := 0.8 / speed_scale
-	# Group moves by edge so each edge staggers independently
-	var edge_counts: Dictionary = {}  # "from_id:to_id" -> int
+	var edge_counts: Dictionary = {}
 	var tweens: Array = []
 	for move: Dictionary in moves:
 		var from_node: PlanetNode = _planet_nodes.get(move.from_id)

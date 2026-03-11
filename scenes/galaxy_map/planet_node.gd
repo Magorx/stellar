@@ -13,6 +13,7 @@ const COLOR_CURRENT := Color(0.1, 1.0, 0.8, 1.0)
 const COLOR_DEFAULT := Color(0.4, 0.5, 0.6, 0.6)
 const PULSE_SPEED := 3.0
 const LABEL_COLOR := Color(0.6, 0.9, 0.7, 0.85)
+const _PlanetColorschemes := preload("res://addons/space_generator/BackgroundGenerator/planet_colorschemes.gd")
 
 var planet_id: int = -1
 var planet_name: String = ""
@@ -28,6 +29,11 @@ var _population: float = 0.0
 var _satisfaction: float = 1.0
 var _reputation: float = 0.0
 
+# Parallax offset applied to labels by galaxy map
+var label_parallax_offset := Vector2.ZERO
+
+@onready var _planet_sprite: Sprite2D = %PlanetSprite
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(RADIUS * 2 + 4, RADIUS * 2 + 20)
@@ -39,6 +45,7 @@ func setup(p_id: int, p_name: String, map_position: Vector2, converter_ids: Arra
 	planet_name = p_name
 	position = map_position - size / 2.0
 	_determine_archetype(converter_ids)
+	_setup_planet_sprite()
 
 func _determine_archetype(converter_ids: Array[StringName]) -> void:
 	var has_mine := &"mine" in converter_ids
@@ -69,6 +76,17 @@ func _determine_archetype(converter_ids: Array[StringName]) -> void:
 	else:
 		archetype_color = Color(0.5, 0.6, 0.7)
 		_ring_count = 2
+
+func _setup_planet_sprite() -> void:
+	if not _planet_sprite:
+		return
+	# Deterministic seed from planet_id
+	var colorscheme := _PlanetColorschemes.get_colorscheme(archetype_color)
+	_planet_sprite.setup_with_seed(float(planet_id) * 3.17, 100, colorscheme)
+	# Scale sprite to match RADIUS (100x100 texture, we want RADIUS*2 diameter)
+	var sprite_scale := (RADIUS * 2.0) / 100.0
+	_planet_sprite.scale = Vector2(sprite_scale, sprite_scale)
+	_planet_sprite.position = size / 2.0
 
 func update_stats(pop: float, sat: float, rep: float = 0.0) -> void:
 	_population = pop
@@ -106,9 +124,7 @@ func _draw() -> void:
 		glow_alpha = 0.2
 	draw_circle(center, RADIUS + 8, Color(archetype_color, glow_alpha))
 
-	# Main circle — blend archetype with state
-	var blended := archetype_color.lerp(state_color, 0.4)
-	draw_circle(center, RADIUS, blended)
+	# Planet sprite renders the main circle — no need for draw_circle
 
 	# Archetype ring patterns
 	for i in _ring_count:
@@ -117,16 +133,13 @@ func _draw() -> void:
 		var arc_len: float = TAU * 0.4
 		draw_arc(center, ring_r, arc_start, arc_start + arc_len, 24, Color(archetype_color, 0.25), 1.0)
 
-	# Inner highlight
-	draw_circle(center - Vector2(3, 3), RADIUS * 0.35, Color(1, 1, 1, 0.2))
-
 	# Current planet ring
 	if is_current:
 		var ring_r: float = RADIUS + 4 + 2.0 * sin(_pulse_time * PULSE_SPEED)
 		draw_arc(center, ring_r, 0, TAU, 48, Color(COLOR_CURRENT, 0.6), 1.5)
 
-	# Reputation ring: red (dark) → grey (neutral) → green (light)
-	var rep_t: float = (_reputation + 100.0) / 200.0  # 0.0 = -100, 1.0 = +100
+	# Reputation ring
+	var rep_t: float = (_reputation + 100.0) / 200.0
 	var rep_color: Color
 	if rep_t >= 0.5:
 		var t: float = (rep_t - 0.5) / 0.5
@@ -137,8 +150,9 @@ func _draw() -> void:
 	var rep_alpha: float = clampf(absf(_reputation) / 100.0 * 0.5 + 0.15, 0.15, 0.65)
 	draw_arc(center, RADIUS + 2, 0, TAU, 36, Color(rep_color, rep_alpha), 2.0)
 
-	# Population & satisfaction & reputation labels above
+	# Population & satisfaction & reputation labels above (with parallax offset)
 	var font := ThemeDB.fallback_font
+	var p_off := label_parallax_offset
 	if Settings.show_population_labels:
 		var stat_font_size := 9
 		var pop_text := "%.0f" % _population
@@ -147,8 +161,8 @@ func _draw() -> void:
 		var sep := " | "
 		var full_text := pop_text + sep + sat_text + sep + rep_text
 		var full_size := font.get_string_size(full_text, HORIZONTAL_ALIGNMENT_CENTER, -1, stat_font_size)
-		var x_cursor: float = center.x - full_size.x / 2.0
-		var y_pos: float = -4.0
+		var x_cursor: float = center.x - full_size.x / 2.0 + p_off.x
+		var y_pos: float = -4.0 + p_off.y
 		# Population: green
 		var pop_color := Color(0.2, 0.85, 0.3, 0.85)
 		draw_string(font, Vector2(x_cursor, y_pos), pop_text, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, pop_color)
@@ -157,7 +171,7 @@ func _draw() -> void:
 		var sep_color := Color(0.6, 0.6, 0.6, 0.5)
 		draw_string(font, Vector2(x_cursor, y_pos), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, sep_color)
 		x_cursor += font.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size).x
-		# Satisfaction: red-yellow-green based on value
+		# Satisfaction
 		var sat_color: Color
 		if _satisfaction >= 0.5:
 			var t: float = (_satisfaction - 0.5) / 0.5
@@ -171,7 +185,7 @@ func _draw() -> void:
 		# Separator
 		draw_string(font, Vector2(x_cursor, y_pos), sep, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, sep_color)
 		x_cursor += font.get_string_size(sep, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size).x
-		# Reputation: red-yellow-green based on value (-100..+100)
+		# Reputation
 		var rep_t2: float = (_reputation + 100.0) / 200.0
 		var rep_label_color: Color
 		if rep_t2 >= 0.5:
@@ -183,10 +197,10 @@ func _draw() -> void:
 		rep_label_color.a = 0.85
 		draw_string(font, Vector2(x_cursor, y_pos), rep_text, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, rep_label_color)
 
-	# Label below
+	# Label below (with parallax offset)
 	var font_size := 11
 	var text_size := font.get_string_size(planet_name, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
-	var text_pos := Vector2(center.x - text_size.x / 2.0, size.y + 12)
+	var text_pos := Vector2(center.x - text_size.x / 2.0 + p_off.x, size.y + 12 + p_off.y)
 	draw_string(font, text_pos, planet_name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, LABEL_COLOR)
 
 func _gui_input(event: InputEvent) -> void:

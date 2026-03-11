@@ -83,6 +83,8 @@ func _build_visualization_tab() -> VBoxContainer:
 		Settings.show_population_labels = val)
 	_add_toggle(vbox, "Show Cargo Animations", Settings.show_cargo_animations, func(val: bool):
 		Settings.show_cargo_animations = val)
+	_add_toggle(vbox, "Show Space Background", Settings.show_space_background, func(val: bool):
+		Settings.show_space_background = val)
 
 	return vbox
 
