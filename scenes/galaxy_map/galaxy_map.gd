@@ -36,6 +36,14 @@ var _ship_visible := false
 const BG_PARALLAX := 0.2
 const LABEL_PARALLAX := 0.05
 
+# Background color drift
+var _bg_rng := RandomNumberGenerator.new()
+var _current_colors: PackedColorArray  # 8 gradient stops
+var _target_colors: PackedColorArray
+var _drift_turn: int = 0          # current turn within drift cycle
+var _drift_duration: int = 60     # turns to reach target
+var _live_gradient: GradientTexture1D  # mutable gradient we update each turn
+
 @onready var _background_layer = %BackgroundLayer
 @onready var _routes_layer := %RoutesLayer
 @onready var _planets_layer := %PlanetsLayer
@@ -65,15 +73,68 @@ func _setup_background() -> void:
 		return
 	# Use deterministic seed from galaxy planet count (stable per galaxy)
 	var bg_seed: float = _galaxy.get_all_planets().size() * 7.31
-	_background_layer.set_colors(StellarColorscheme, BG_COLOR)
+	_bg_rng.seed = int(bg_seed * 1000.0)
+
+	# Initialize mutable gradient from the base Stellar colorscheme
+	_live_gradient = GradientTexture1D.new()
+	_live_gradient.gradient = StellarColorscheme.gradient.duplicate()
+	_current_colors = StellarColorscheme.gradient.colors.duplicate()
+	_target_colors = _generate_random_palette()
+	_drift_turn = 0
+	_drift_duration = _bg_rng.randi_range(30, 100)
+
+	_background_layer.set_colors(_live_gradient, BG_COLOR)
 	_background_layer.set_background_color(BG_COLOR)
-	_background_layer.reduce_background = true
-	_background_layer.toggle_reduce_background()  # applies to shaders
-	_background_layer.toggle_reduce_background()  # reset flag
-	# Set reduce_background directly on shader params
 	_background_layer.get_node("StarStuff").material.set_shader_parameter("reduce_background", true)
 	_background_layer.get_node("Nebulae").material.set_shader_parameter("reduce_background", true)
 	_background_layer.generate_with_seed(bg_seed)
+
+func _generate_random_palette() -> PackedColorArray:
+	# Generate a random 8-stop space palette matching the intensity of StellarColorscheme.
+	# The initial palette goes from ~(0.02,0.04,0.08) to ~(0.3,0.7,0.6).
+	# We sample the initial palette's brightness per stop and preserve it.
+	var ref_colors := StellarColorscheme.gradient.colors
+	var hue := _bg_rng.randf()
+	var sat := _bg_rng.randf_range(0.4, 0.85)
+	# Secondary hue for two-tone variation
+	var hue2 := fmod(hue + _bg_rng.randf_range(0.15, 0.4), 1.0)
+
+	var colors := PackedColorArray()
+	for i in 8:
+		var t := i / 7.0
+		# Blend between two hues across the gradient
+		var h := lerpf(hue, hue2, t)
+		# Match the brightness of the reference palette at this stop
+		var ref_v: float = ref_colors[i].get_luminance()
+		var c := Color.from_hsv(fmod(h, 1.0), sat * (1.0 - t * 0.3), ref_v * 1.1 + 0.02)
+		colors.append(c)
+	return colors
+
+func advance_background_drift() -> void:
+	if not _background_layer or not _background_layer.visible:
+		return
+	if not _live_gradient:
+		return
+
+	_drift_turn += 1
+	var t := clampf(float(_drift_turn) / float(_drift_duration), 0.0, 1.0)
+
+	# Lerp each gradient stop toward target
+	var grad := _live_gradient.gradient
+	var new_colors := PackedColorArray()
+	for i in _current_colors.size():
+		new_colors.append(_current_colors[i].lerp(_target_colors[i], t))
+	grad.colors = new_colors
+
+	# Update shader references
+	_background_layer.set_colors(_live_gradient, BG_COLOR)
+
+	# When we reach the target, pick a new one
+	if _drift_turn >= _drift_duration:
+		_current_colors = new_colors.duplicate()
+		_target_colors = _generate_random_palette()
+		_drift_turn = 0
+		_drift_duration = _bg_rng.randi_range(30, 100)
 
 func update_player_position(planet_id: int) -> void:
 	_player_planet_id = planet_id
@@ -392,6 +453,7 @@ func refresh_planet_stats() -> void:
 		if planet:
 			node.update_stats(planet.population, planet.satisfaction, planet.reputation)
 	_routes_layer.queue_redraw()
+	advance_background_drift()
 
 func animate_cargo(moves: Array[Dictionary], speed_scale: float = 1.0) -> void:
 	if moves.is_empty():
