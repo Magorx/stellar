@@ -14,7 +14,7 @@ func _ready() -> void:
 	# Background
 	var bg := ColorRect.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.02, 0.03, 0.06, 1.0)
+	bg.color = UITheme.SCREEN_BG
 	add_child(bg)
 
 	# Center container
@@ -31,24 +31,21 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "S T E L L A R"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", Color(0.1, 1.0, 0.8, 1.0))
-	title.add_theme_font_size_override("font_size", 42)
+	UITheme.apply_label(title, UITheme.TITLE, 42)
 	center.add_child(title)
 
 	# Subtitle
 	var subtitle := Label.new()
 	subtitle.text = "A Space Trading Game"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_color_override("font_color", Color(0.4, 0.7, 0.6, 0.7))
-	subtitle.add_theme_font_size_override("font_size", 14)
+	UITheme.apply_label(subtitle, UITheme.SUBTITLE, 14)
 	center.add_child(subtitle)
 
 	# Lore
 	var lore := Label.new()
 	lore.text = "The galaxy awaits. Buy low, sell high,\nand carve your path among the stars."
 	lore.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lore.add_theme_color_override("font_color", Color(0.3, 0.5, 0.45, 0.6))
-	lore.add_theme_font_size_override("font_size", 12)
+	UITheme.apply_label(lore, Color(0.3, 0.5, 0.45, 0.6), 12)
 	center.add_child(lore)
 
 	# Spacer
@@ -57,13 +54,13 @@ func _ready() -> void:
 	center.add_child(spacer)
 
 	# Continue button (hidden by default)
-	_continue_btn = _make_button("CONTINUE", Color(0.2, 0.8, 0.6, 0.6))
+	_continue_btn = _make_button("CONTINUE", UITheme.BTN_BORDER)
 	_continue_btn.pressed.connect(func(): continue_pressed.emit())
 	_continue_btn.visible = false
 	center.add_child(_continue_btn)
 
 	# New Game button
-	var new_btn := _make_button("NEW GAME", Color(0.2, 0.8, 0.6, 0.6))
+	var new_btn := _make_button("NEW GAME", UITheme.BTN_BORDER)
 	new_btn.pressed.connect(func(): new_game_pressed.emit(Settings.pre_sim_turns))
 	center.add_child(new_btn)
 
@@ -79,20 +76,5 @@ func _make_button(text: String, border_color: Color) -> Button:
 	var btn := Button.new()
 	btn.text = text
 	btn.custom_minimum_size = Vector2(200, 36)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.15, 0.12, 0.8)
-	style.border_color = border_color
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(3)
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-	btn.add_theme_stylebox_override("normal", style)
-	var hover_style := style.duplicate()
-	hover_style.bg_color = Color(0.08, 0.25, 0.18, 0.9)
-	btn.add_theme_stylebox_override("hover", hover_style)
-	btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.8))
-	btn.add_theme_font_size_override("font_size", 14)
-	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	UITheme.apply_screen_button(btn, border_color)
 	return btn

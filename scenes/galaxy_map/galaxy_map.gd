@@ -374,6 +374,10 @@ func refresh_planet_stats() -> void:
 func animate_cargo(moves: Array[Dictionary], speed_scale: float = 1.0) -> void:
 	if moves.is_empty():
 		return
+	var stagger := 0.12 / speed_scale  # delay between icons on the same edge
+	var travel_time := 0.8 / speed_scale
+	# Group moves by edge so each edge staggers independently
+	var edge_counts: Dictionary = {}  # "from_id:to_id" -> int
 	var tweens: Array = []
 	for move: Dictionary in moves:
 		var from_node: PlanetNode = _planet_nodes.get(move.from_id)
@@ -383,12 +387,20 @@ func animate_cargo(moves: Array[Dictionary], speed_scale: float = 1.0) -> void:
 		var item_def: ItemDef = GameData.items.get(move.item_id)
 		if not item_def:
 			continue
+		var edge_key := "%d:%d" % [move.from_id, move.to_id]
+		var idx: int = edge_counts.get(edge_key, 0)
+		edge_counts[edge_key] = idx + 1
+		var delay := idx * stagger
 		var dot := _CargoIcon.new(item_def)
+		dot.modulate.a = 0.0
 		_cargo_layer.add_child(dot)
 		var half := Vector2(_CargoIcon.CARGO_SIZE / 2.0, _CargoIcon.CARGO_SIZE / 2.0)
 		dot.position = from_node.get_center() - half
 		var tw := create_tween()
-		tw.tween_property(dot, "position", to_node.get_center() - half, 0.8 / speed_scale).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		if delay > 0.0:
+			tw.tween_interval(delay)
+		tw.tween_property(dot, "modulate:a", 1.0, 0.0)
+		tw.tween_property(dot, "position", to_node.get_center() - half, travel_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		tw.tween_callback(dot.queue_free)
 		tweens.append(tw)
 	if not tweens.is_empty():

@@ -1,8 +1,6 @@
 class_name NotificationLog
 extends PanelContainer
 
-const DIM_COLOR := Color(0.4, 0.6, 0.55, 0.5)
-const HEADER_COLOR := Color(0.4, 0.95, 0.75, 1.0)
 const SURGE_COLOR := Color(1.0, 0.6, 0.2, 0.9)
 const DROP_COLOR := Color(0.3, 0.7, 1.0, 0.9)
 const INFO_COLOR := Color(0.5, 0.9, 0.7, 0.9)
@@ -60,16 +58,7 @@ var _planet: Planet
 var _galaxy: Galaxy
 
 func _ready() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.04, 0.08, 0.92)
-	style.border_color = Color(0.1, 0.6, 0.5, 0.4)
-	style.border_width_left = 1
-	style.border_width_top = 1
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UITheme.panel_style(1, 0, 1, 0, 8, 6))
 
 	custom_minimum_size = Vector2(270, 0)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -83,8 +72,7 @@ func _ready() -> void:
 
 	var header := Label.new()
 	header.text = "EVENT LOG"
-	header.add_theme_color_override("font_color", DIM_COLOR)
-	header.add_theme_font_size_override("font_size", 11)
+	UITheme.apply_label(header, UITheme.DIM, 11)
 	outer.add_child(header)
 
 	# Tab bar
@@ -93,7 +81,7 @@ func _ready() -> void:
 	outer.add_child(_tab_bar)
 
 	var sep := HSeparator.new()
-	sep.add_theme_stylebox_override("separator", StyleBoxLine.new())
+	UITheme.apply_separator(sep)
 	outer.add_child(sep)
 
 	# LOG tab content
@@ -136,14 +124,14 @@ func _build_graph_controls() -> void:
 	_scope_planet_btn.text = "Planet"
 	_scope_planet_btn.add_theme_font_size_override("font_size", 10)
 	_scope_planet_btn.pressed.connect(func() -> void: _set_scope(false))
-	_suppress_focus(_scope_planet_btn)
+	UITheme.suppress_focus(_scope_planet_btn)
 	scope_row.add_child(_scope_planet_btn)
 
 	_scope_global_btn = Button.new()
 	_scope_global_btn.text = "Global"
 	_scope_global_btn.add_theme_font_size_override("font_size", 10)
 	_scope_global_btn.pressed.connect(func() -> void: _set_scope(true))
-	_suppress_focus(_scope_global_btn)
+	UITheme.suppress_focus(_scope_global_btn)
 	scope_row.add_child(_scope_global_btn)
 
 	_resources_btn = Button.new()
@@ -152,13 +140,13 @@ func _build_graph_controls() -> void:
 	_resources_btn.add_theme_font_size_override("font_size", 10)
 	_resources_btn.toggled.connect(func(on: bool) -> void:
 		_icon_grid.visible = on
-		_style_tab_button(_resources_btn, on)
+		UITheme.apply_tab_button(_resources_btn, on)
 	)
-	_suppress_focus(_resources_btn)
+	UITheme.suppress_focus(_resources_btn)
 	scope_row.add_child(_resources_btn)
 
 	_refresh_scope_buttons()
-	_style_tab_button(_resources_btn, false)
+	UITheme.apply_tab_button(_resources_btn, false)
 
 	# Resource icon grid (built lazily after GameData is loaded)
 	_icon_grid = GridContainer.new()
@@ -197,8 +185,8 @@ func _set_scope(global: bool) -> void:
 	_graph_canvas.queue_redraw()
 
 func _refresh_scope_buttons() -> void:
-	_style_tab_button(_scope_planet_btn, not _is_global)
-	_style_tab_button(_scope_global_btn, _is_global)
+	UITheme.apply_tab_button(_scope_planet_btn, not _is_global)
+	UITheme.apply_tab_button(_scope_global_btn, _is_global)
 
 func update_context(planet: Planet, galaxy: Galaxy) -> void:
 	_planet = planet
@@ -211,7 +199,7 @@ const ICON_ORDER: Array[StringName] = [
 	&"gold", &"fuel",
 	&"ore", &"metal", &"machinery", &"electronics", &"drones",
 	&"medicine", &"crops", &"food", &"gmo_food",
-	&"chemicals", &"drugs", 
+	&"chemicals", &"drugs",
 	&"weapons", &"organs", &"clones",
 	&"population_boost", &"tax_boost", &"bandwidth_boost", &"transcendence",
 ]
@@ -276,8 +264,8 @@ func _refresh_tab_bar() -> void:
 		btn.add_theme_font_size_override("font_size", 11)
 		var idx := i
 		btn.pressed.connect(func() -> void: _select_tab(idx))
-		_style_tab_button(btn, i == _current_tab)
-		_suppress_focus(btn)
+		UITheme.apply_tab_button(btn, i == _current_tab)
+		UITheme.suppress_focus(btn)
 		_tab_bar.add_child(btn)
 
 func _select_tab(idx: int) -> void:
@@ -287,45 +275,6 @@ func _select_tab(idx: int) -> void:
 	_refresh_tab_bar()
 	if idx == 1:
 		_graph_canvas.queue_redraw()
-
-func _style_tab_button(btn: Button, active: bool) -> void:
-	var style := StyleBoxFlat.new()
-	style.set_content_margin_all(4)
-	style.set_border_width_all(1)
-	if active:
-		style.bg_color = Color(0.08, 0.25, 0.18, 0.9)
-		style.border_color = Color(0.1, 0.6, 0.5, 0.6)
-		btn.add_theme_color_override("font_color", HEADER_COLOR)
-		btn.add_theme_color_override("font_pressed_color", HEADER_COLOR)
-		btn.add_theme_color_override("font_hover_pressed_color", HEADER_COLOR)
-	else:
-		style.bg_color = Color(0.03, 0.08, 0.06, 0.6)
-		style.border_color = Color(0.1, 0.3, 0.25, 0.3)
-		btn.add_theme_color_override("font_color", DIM_COLOR)
-		btn.add_theme_color_override("font_pressed_color", DIM_COLOR)
-		btn.add_theme_color_override("font_hover_pressed_color", DIM_COLOR)
-	btn.add_theme_stylebox_override("normal", style)
-	btn.add_theme_stylebox_override("pressed", style)
-	var hover := style.duplicate()
-	hover.bg_color = Color(0.1, 0.3, 0.22, 0.9)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("hover_pressed", hover)
-
-func _suppress_focus(ctrl: Control) -> void:
-	var empty := StyleBoxEmpty.new()
-	ctrl.add_theme_stylebox_override("focus", empty)
-
-func _style_small_button(btn: Button) -> void:
-	var style := StyleBoxFlat.new()
-	style.set_content_margin_all(3)
-	style.bg_color = Color(0.05, 0.12, 0.1, 0.8)
-	style.set_border_width_all(1)
-	style.border_color = Color(0.1, 0.4, 0.35, 0.4)
-	btn.add_theme_stylebox_override("normal", style)
-	btn.add_theme_color_override("font_color", HEADER_COLOR)
-	var hover := style.duplicate()
-	hover.bg_color = Color(0.1, 0.25, 0.2, 0.9)
-	btn.add_theme_stylebox_override("hover", hover)
 
 # ---- Graph drawing ----
 
@@ -353,7 +302,7 @@ func _draw_graph() -> void:
 		if _selected_items[item_id]:
 			active_items.append(item_id)
 	if active_items.is_empty():
-		canvas.draw_string(ThemeDB.fallback_font, Vector2(margin_left + 4, margin_top + 14), "Select resources to plot", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, DIM_COLOR)
+		canvas.draw_string(ThemeDB.fallback_font, Vector2(margin_left + 4, margin_top + 14), "Select resources to plot", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, UITheme.DIM)
 		return
 
 	# Check if gold has its own axis
@@ -437,7 +386,7 @@ func _draw_graph() -> void:
 		var frac := float(i) / 4.0
 		var y_pos := margin_top + plot_h * (1.0 - frac)
 		var val := max_left * frac
-		canvas.draw_string(font, Vector2(2, y_pos + 4), "%.0f" % val, HORIZONTAL_ALIGNMENT_LEFT, margin_left - 4, 8, DIM_COLOR)
+		canvas.draw_string(font, Vector2(2, y_pos + 4), "%.0f" % val, HORIZONTAL_ALIGNMENT_LEFT, margin_left - 4, 8, UITheme.DIM)
 		if i > 0 and i < 4:
 			canvas.draw_line(Vector2(margin_left, y_pos), Vector2(margin_left + plot_w, y_pos), Color(0.15, 0.3, 0.25, 0.25))
 
@@ -450,8 +399,8 @@ func _draw_graph() -> void:
 			canvas.draw_string(font, Vector2(margin_left + plot_w + 4, y_pos + 4), "%.0f$" % val, HORIZONTAL_ALIGNMENT_LEFT, margin_right - 6, 8, gold_axis_color)
 
 	# X axis labels (first and last turn)
-	canvas.draw_string(font, Vector2(margin_left, margin_top + plot_h + 14), "T%d" % turn_min, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, DIM_COLOR)
-	canvas.draw_string(font, Vector2(margin_left + plot_w - 20, margin_top + plot_h + 14), "T%d" % turn_max, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, DIM_COLOR)
+	canvas.draw_string(font, Vector2(margin_left, margin_top + plot_h + 14), "T%d" % turn_min, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, UITheme.DIM)
+	canvas.draw_string(font, Vector2(margin_left + plot_w - 20, margin_top + plot_h + 14), "T%d" % turn_max, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, UITheme.DIM)
 
 	# Draw lines
 	for item_id: StringName in series:
@@ -520,7 +469,7 @@ func _draw_graph() -> void:
 
 		# Draw text
 		for li in lines.size():
-			var line_color: Color = HEADER_COLOR if li == 0 else INFO_COLOR
+			var line_color: Color = UITheme.HEADER if li == 0 else INFO_COLOR
 			canvas.draw_string(font, Vector2(tt_x + pad, tt_y + pad + (li + 1) * line_h - 2), lines[li], HORIZONTAL_ALIGNMENT_LEFT, -1, 9, line_color)
 
 func _nice_ceil(val: float) -> float:
@@ -558,7 +507,7 @@ func _add_log_label(text: String, turn: int, color: Color) -> void:
 
 	var turn_tag := ""
 	if turn >= 0:
-		turn_tag = "[color=#%s]T%d[/color] " % [DIM_COLOR.to_html(false), turn]
+		turn_tag = "[color=#%s]T%d[/color] " % [UITheme.DIM.to_html(false), turn]
 	var color_hex := color.to_html(false)
 	lbl.text = "%s[color=#%s]%s[/color]" % [turn_tag, color_hex, text]
 

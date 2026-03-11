@@ -4,11 +4,6 @@ extends PanelContainer
 signal item_buy_requested(item_id: StringName)
 signal item_sell_requested(item_id: StringName)
 
-const HEADER_COLOR := Color(0.4, 0.95, 0.75, 1.0)
-const TEXT_COLOR := Color(0.5, 0.85, 0.7, 0.85)
-const DIM_COLOR := Color(0.4, 0.6, 0.55, 0.6)
-const PROFIT_COLOR := Color(0.3, 1.0, 0.4)
-const LOSS_COLOR := Color(1.0, 0.3, 0.3)
 const ROW_HEIGHT := 28
 
 var _title_label: Label
@@ -18,15 +13,7 @@ var _player: Player
 var _galaxy: Galaxy
 
 func _ready() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.04, 0.08, 0.92)
-	style.border_color = Color(0.1, 0.6, 0.5, 0.4)
-	style.border_width_left = 1
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 10
-	style.content_margin_bottom = 10
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UITheme.panel_style(1))
 
 	custom_minimum_size.x = 280
 
@@ -35,12 +22,11 @@ func _ready() -> void:
 	add_child(vbox)
 
 	_title_label = Label.new()
-	_title_label.add_theme_color_override("font_color", HEADER_COLOR)
-	_title_label.add_theme_font_size_override("font_size", 16)
+	UITheme.apply_label(_title_label, UITheme.HEADER, 16)
 	vbox.add_child(_title_label)
 
 	var sep := HSeparator.new()
-	sep.add_theme_stylebox_override("separator", StyleBoxLine.new())
+	UITheme.apply_separator(sep)
 	vbox.add_child(sep)
 
 	_items_table = UITable.new()
@@ -53,13 +39,12 @@ func _ready() -> void:
 	vbox.add_child(_items_table)
 
 	var sep2 := HSeparator.new()
-	sep2.add_theme_stylebox_override("separator", StyleBoxLine.new())
+	UITheme.apply_separator(sep2)
 	vbox.add_child(sep2)
 
 	var conv_header := Label.new()
 	conv_header.text = "CONVERTERS"
-	conv_header.add_theme_color_override("font_color", DIM_COLOR)
-	conv_header.add_theme_font_size_override("font_size", 11)
+	UITheme.apply_label(conv_header, UITheme.DIM, 11)
 	vbox.add_child(conv_header)
 
 	var conv_scroll := SnappingScroll.new(ROW_HEIGHT, 3)
@@ -100,40 +85,36 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 
 		var row := _items_table.add_row()
 		_items_table.set_cell_icon(row, &"icon", item_def.sprite)
-		_items_table.set_cell_text(row, &"name", display_name, TEXT_COLOR)
-		_items_table.set_cell_text(row, &"stock", "%.1f" % amount, TEXT_COLOR)
+		_items_table.set_cell_text(row, &"name", display_name, UITheme.TEXT)
+		_items_table.set_cell_text(row, &"stock", "%.1f" % amount, UITheme.TEXT)
 
 		if not is_legal:
-			_items_table.set_cell_text(row, &"buy", "BAN", LOSS_COLOR)
-			_items_table.set_cell_text(row, &"sell", "BAN", LOSS_COLOR)
+			_items_table.set_cell_text(row, &"buy", "BAN", UITheme.LOSS)
+			_items_table.set_cell_text(row, &"sell", "BAN", UITheme.LOSS)
 			continue
 
 		# Buy price — only show if planet has stock
 		var has_stock := amount > 0.001
 		if has_stock:
-			var buy_col := TEXT_COLOR
+			var buy_col := UITheme.TEXT
 			if item_def:
-				buy_col = PROFIT_COLOR if buy_price < item_def.standard_price else LOSS_COLOR if buy_price > item_def.standard_price * 1.5 else TEXT_COLOR
+				buy_col = UITheme.PROFIT if buy_price < item_def.standard_price else UITheme.LOSS if buy_price > item_def.standard_price * 1.5 else UITheme.TEXT
 			var buy_btn := _items_table.set_cell_button(row, &"buy", "%.1f$" % buy_price, buy_col)
 			buy_btn.pressed.connect(func(): item_buy_requested.emit(item_id))
 		else:
-			_items_table.set_cell_text(row, &"buy", "-", DIM_COLOR)
+			_items_table.set_cell_text(row, &"buy", "-", UITheme.DIM)
 
 		# Sell price — only show if player has this item
 		var player_has := player.inventory.get_amount(item_id) > 0.001
 		if player_has:
-			var sell_col := TEXT_COLOR
+			var sell_col := UITheme.TEXT
 			if item_def:
-				sell_col = PROFIT_COLOR if sell_price > item_def.standard_price else LOSS_COLOR if sell_price < item_def.standard_price * 0.5 else TEXT_COLOR
+				sell_col = UITheme.PROFIT if sell_price > item_def.standard_price else UITheme.LOSS if sell_price < item_def.standard_price * 0.5 else UITheme.TEXT
 			var sell_btn := _items_table.set_cell_button(row, &"sell", "%.1f$" % sell_price, sell_col)
 			sell_btn.pressed.connect(func(): item_sell_requested.emit(item_id))
-			var underline := StyleBoxFlat.new()
-			underline.bg_color = Color.TRANSPARENT
-			underline.border_color = sell_col
-			underline.border_width_bottom = 1
-			sell_btn.add_theme_stylebox_override("normal", underline)
+			sell_btn.add_theme_stylebox_override("normal", UITheme.underline_style(sell_col))
 		else:
-			_items_table.set_cell_text(row, &"sell", "-", DIM_COLOR)
+			_items_table.set_cell_text(row, &"sell", "-", UITheme.DIM)
 
 	# Converters
 	for child in _converters_container.get_children():
@@ -142,8 +123,7 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 	if convs.is_empty():
 		var none_lbl := Label.new()
 		none_lbl.text = "  None"
-		none_lbl.add_theme_color_override("font_color", DIM_COLOR)
-		none_lbl.add_theme_font_size_override("font_size", 11)
+		UITheme.apply_label(none_lbl, UITheme.DIM, 11)
 		none_lbl.custom_minimum_size.y = ROW_HEIGHT
 		_converters_container.add_child(none_lbl)
 	else:
@@ -154,15 +134,14 @@ func update_panel(planet: Planet, player: Player, galaxy: Galaxy) -> void:
 			wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_converters_container.add_child(wrapper)
 			var dur: float = planet.converter_durability.get(c.id, ConverterRunner.DURABILITY_MAX)
-			var dur_color := HEADER_COLOR
+			var dur_color := UITheme.HEADER
 			if dur <= 0.0:
-				dur_color = LOSS_COLOR
+				dur_color = UITheme.LOSS
 			elif dur <= PlanetGovernor.REPAIR_THRESHOLD:
-				dur_color = Color(1.0, 0.85, 0.3, 0.9)
+				dur_color = UITheme.WARN
 			var lbl := Label.new()
 			lbl.text = "  %s %s  %.0f%%" % ["\u2699", c.name, dur]
-			lbl.add_theme_color_override("font_color", dur_color)
-			lbl.add_theme_font_size_override("font_size", 12)
+			UITheme.apply_label(lbl, dur_color, 12)
 			lbl.tooltip_text = _build_recipe_tooltip(c, planet)
 			lbl.mouse_filter = Control.MOUSE_FILTER_STOP
 			wrapper.add_child(lbl)

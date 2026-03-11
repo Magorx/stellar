@@ -19,8 +19,7 @@ func _ready() -> void:
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_label.add_theme_color_override("font_color", Color(0.3, 1.0, 0.8, 1.0))
-	_label.add_theme_font_size_override("font_size", 28)
+	UITheme.apply_label(_label, Color(0.3, 1.0, 0.8, 1.0), 28)
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_label)
 

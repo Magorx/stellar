@@ -16,3 +16,4 @@ var cargo_in_transit: Dictionary = {}  # planet_id -> float (goods at each waypo
 var turns_active: int = 0
 var turns_unprofitable: int = 0  # consecutive turns where route lost money
 var theft_log: Array[Dictionary] = []  # [{turn: int, planet_id: int, amount: float}]
+var moved_cargo_this_turn: bool = false  # set by execute_routes, read by evaluate_routes

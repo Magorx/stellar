@@ -19,16 +19,7 @@ signal end_turn_pressed
 signal auto_play_changed(playing: bool, interval: float)
 
 func _ready() -> void:
-	# Style the panel
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.04, 0.08, 0.9)
-	style.border_color = Color(0.1, 0.6, 0.5, 0.4)
-	style.border_width_bottom = 1
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UITheme.panel_style(0, 0, 0, 1, 12, 6))
 
 	var hbox := HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 24)
@@ -47,41 +38,21 @@ func _ready() -> void:
 	_end_turn_btn = Button.new()
 	_end_turn_btn.text = "END TURN"
 	_end_turn_btn.pressed.connect(func(): end_turn_pressed.emit())
-	var btn_style := StyleBoxFlat.new()
-	btn_style.bg_color = Color(0.05, 0.2, 0.15, 0.8)
-	btn_style.border_color = Color(0.2, 0.8, 0.6, 0.6)
-	btn_style.set_border_width_all(1)
-	btn_style.set_corner_radius_all(3)
-	btn_style.content_margin_left = 12
-	btn_style.content_margin_right = 12
-	btn_style.content_margin_top = 4
-	btn_style.content_margin_bottom = 4
-	_end_turn_btn.add_theme_stylebox_override("normal", btn_style)
-	var btn_hover := btn_style.duplicate()
-	btn_hover.bg_color = Color(0.08, 0.3, 0.2, 0.9)
-	_end_turn_btn.add_theme_stylebox_override("hover", btn_hover)
-	_end_turn_btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.8))
-	_end_turn_btn.add_theme_font_size_override("font_size", 12)
+	UITheme.apply_button(_end_turn_btn)
 	hbox.add_child(_end_turn_btn)
 
 	# Playback speed controls
 	_play_btn = Button.new()
 	_play_btn.text = "PLAY"
 	_play_btn.pressed.connect(_toggle_auto_play)
-	_play_btn.add_theme_stylebox_override("normal", btn_style.duplicate())
-	_play_btn.add_theme_stylebox_override("hover", btn_hover.duplicate())
-	_play_btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.8))
-	_play_btn.add_theme_font_size_override("font_size", 12)
+	UITheme.apply_button(_play_btn)
 	hbox.add_child(_play_btn)
 
 	_speed_down_btn = Button.new()
 	_speed_down_btn.text = "<"
 	_speed_down_btn.disabled = true
 	_speed_down_btn.pressed.connect(_decrease_speed)
-	_speed_down_btn.add_theme_stylebox_override("normal", btn_style.duplicate())
-	_speed_down_btn.add_theme_stylebox_override("hover", btn_hover.duplicate())
-	_speed_down_btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.8))
-	_speed_down_btn.add_theme_font_size_override("font_size", 12)
+	UITheme.apply_button(_speed_down_btn)
 	hbox.add_child(_speed_down_btn)
 
 	_speed_label = _make_label(hbox, "x1")
@@ -89,10 +60,7 @@ func _ready() -> void:
 	_speed_up_btn = Button.new()
 	_speed_up_btn.text = ">"
 	_speed_up_btn.pressed.connect(_increase_speed)
-	_speed_up_btn.add_theme_stylebox_override("normal", btn_style.duplicate())
-	_speed_up_btn.add_theme_stylebox_override("hover", btn_hover.duplicate())
-	_speed_up_btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.8))
-	_speed_up_btn.add_theme_font_size_override("font_size", 12)
+	UITheme.apply_button(_speed_up_btn)
 	hbox.add_child(_speed_up_btn)
 
 	_turn_timer = Timer.new()
@@ -137,8 +105,7 @@ func stop_auto_play() -> void:
 func _make_label(parent: Node, text: String) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
-	lbl.add_theme_color_override("font_color", Color(0.5, 0.9, 0.7, 0.9))
-	lbl.add_theme_font_size_override("font_size", 13)
+	UITheme.apply_label(lbl, UITheme.HUD_TEXT, 13)
 	parent.add_child(lbl)
 	return lbl
 

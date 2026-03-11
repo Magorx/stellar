@@ -1,13 +1,6 @@
 class_name DebugPanel
 extends PanelContainer
 
-const HEADER_COLOR := Color(0.4, 0.95, 0.75, 1.0)
-const TEXT_COLOR := Color(0.5, 0.85, 0.7, 0.85)
-const DIM_COLOR := Color(0.4, 0.6, 0.55, 0.6)
-const GOOD_COLOR := Color(0.3, 1.0, 0.5, 1.0)
-const WARN_COLOR := Color(1.0, 0.85, 0.3, 0.9)
-const BAD_COLOR := Color(1.0, 0.3, 0.3, 0.7)
-
 var _tabs: Array[Dictionary] = []  # [{name, builder: Callable}]
 var _tab_bar: HBoxContainer
 var _content: VBoxContainer
@@ -20,15 +13,7 @@ var _turn_nav: HBoxContainer
 var _turn_label: Label
 
 func _ready() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.04, 0.08, 0.92)
-	style.border_color = Color(0.1, 0.6, 0.5, 0.4)
-	style.border_width_top = 1
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 10
-	style.content_margin_bottom = 10
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UITheme.panel_style(0, 0, 1, 0, 12, 10))
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 6)
@@ -36,8 +21,7 @@ func _ready() -> void:
 
 	var title := Label.new()
 	title.text = "DEBUG"
-	title.add_theme_color_override("font_color", HEADER_COLOR)
-	title.add_theme_font_size_override("font_size", 15)
+	UITheme.apply_label(title, UITheme.HEADER, 15)
 	vbox.add_child(title)
 
 	# Tab bar
@@ -46,7 +30,7 @@ func _ready() -> void:
 	vbox.add_child(_tab_bar)
 
 	var sep := HSeparator.new()
-	sep.add_theme_stylebox_override("separator", StyleBoxLine.new())
+	UITheme.apply_separator(sep)
 	vbox.add_child(sep)
 
 	# Scrollable content area
@@ -62,7 +46,7 @@ func _ready() -> void:
 
 	# Turn navigation bar (at bottom)
 	var sep2 := HSeparator.new()
-	sep2.add_theme_stylebox_override("separator", StyleBoxLine.new())
+	UITheme.apply_separator(sep2)
 	vbox.add_child(sep2)
 
 	_turn_nav = HBoxContainer.new()
@@ -72,41 +56,32 @@ func _ready() -> void:
 
 	var btn_prev_10 := Button.new()
 	btn_prev_10.text = "<<"
-	btn_prev_10.add_theme_font_size_override("font_size", 12)
 	btn_prev_10.pressed.connect(_nav_prev_10)
-	_style_nav_button(btn_prev_10)
-	btn_prev_10.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UITheme.apply_nav_button(btn_prev_10)
 	_turn_nav.add_child(btn_prev_10)
 
 	var btn_prev := Button.new()
 	btn_prev.text = "<"
-	btn_prev.add_theme_font_size_override("font_size", 12)
 	btn_prev.pressed.connect(_nav_prev)
-	_style_nav_button(btn_prev)
-	btn_prev.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UITheme.apply_nav_button(btn_prev)
 	_turn_nav.add_child(btn_prev)
 
 	_turn_label = Label.new()
-	_turn_label.add_theme_color_override("font_color", DIM_COLOR)
-	_turn_label.add_theme_font_size_override("font_size", 11)
+	UITheme.apply_label(_turn_label, UITheme.DIM, 11)
 	_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_turn_label.custom_minimum_size.x = 80
 	_turn_nav.add_child(_turn_label)
 
 	var btn_next := Button.new()
 	btn_next.text = ">"
-	btn_next.add_theme_font_size_override("font_size", 12)
 	btn_next.pressed.connect(_nav_next)
-	_style_nav_button(btn_next)
-	btn_next.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UITheme.apply_nav_button(btn_next)
 	_turn_nav.add_child(btn_next)
 
 	var btn_next_10 := Button.new()
 	btn_next_10.text = ">>"
-	btn_next_10.add_theme_font_size_override("font_size", 12)
 	btn_next_10.pressed.connect(_nav_next_10)
-	_style_nav_button(btn_next_10)
-	btn_next_10.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UITheme.apply_nav_button(btn_next_10)
 	_turn_nav.add_child(btn_next_10)
 
 	# Register built-in tabs
@@ -150,10 +125,10 @@ func _update_turn_label() -> void:
 	var t := _get_viewed_turn()
 	if _viewed_turn < 0:
 		_turn_label.text = "Turn %d" % t
-		_turn_label.add_theme_color_override("font_color", HEADER_COLOR)
+		_turn_label.add_theme_color_override("font_color", UITheme.HEADER)
 	else:
 		_turn_label.text = "Turn %d" % t
-		_turn_label.add_theme_color_override("font_color", DIM_COLOR)
+		_turn_label.add_theme_color_override("font_color", UITheme.DIM)
 
 func _nav_prev_10() -> void:
 	var turns := DebugLog.get_turn_list()
@@ -230,8 +205,8 @@ func _refresh_tab_bar() -> void:
 		btn.add_theme_font_size_override("font_size", 11)
 		var idx := i
 		btn.pressed.connect(func() -> void: _select_tab(idx))
-		_style_tab_button(btn, i == _current_tab)
-		btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		UITheme.apply_tab_button(btn, i == _current_tab)
+		UITheme.suppress_focus(btn)
 		_tab_bar.add_child(btn)
 
 func _select_tab(idx: int) -> void:
@@ -243,81 +218,51 @@ func _clear_content() -> void:
 	for child in _content.get_children():
 		child.queue_free()
 
-func _style_tab_button(btn: Button, active: bool) -> void:
-	var style := StyleBoxFlat.new()
-	style.set_content_margin_all(4)
-	style.set_border_width_all(1)
-	if active:
-		style.bg_color = Color(0.08, 0.25, 0.18, 0.9)
-		style.border_color = Color(0.1, 0.6, 0.5, 0.6)
-		btn.add_theme_color_override("font_color", HEADER_COLOR)
-	else:
-		style.bg_color = Color(0.03, 0.08, 0.06, 0.6)
-		style.border_color = Color(0.1, 0.3, 0.25, 0.3)
-		btn.add_theme_color_override("font_color", DIM_COLOR)
-	btn.add_theme_stylebox_override("normal", style)
-	var hover := style.duplicate()
-	hover.bg_color = Color(0.1, 0.3, 0.22, 0.9)
-	btn.add_theme_stylebox_override("hover", hover)
-
-func _style_nav_button(btn: Button) -> void:
-	var style := StyleBoxFlat.new()
-	style.set_content_margin_all(2)
-	style.bg_color = Color(0.05, 0.12, 0.1, 0.8)
-	style.set_border_width_all(1)
-	style.border_color = Color(0.1, 0.4, 0.35, 0.4)
-	btn.add_theme_stylebox_override("normal", style)
-	btn.add_theme_color_override("font_color", HEADER_COLOR)
-	btn.custom_minimum_size = Vector2(24, 0)
-	var hover := style.duplicate()
-	hover.bg_color = Color(0.1, 0.25, 0.2, 0.9)
-	btn.add_theme_stylebox_override("hover", hover)
-
 # ---- Tab 0: Planet Status ----
 
 func _build_status_tab(planet: Planet) -> void:
 	var turn := _get_viewed_turn()
 	var snap := DebugLog.get_planet_snapshot(planet.id, turn)
 
-	_add_label("%s" % planet.planet_name, HEADER_COLOR, 13)
-	_add_label("Gold: %.1f$" % planet.inventory.get_amount(&"gold"), TEXT_COLOR, 12)
+	_add_label("%s" % planet.planet_name, UITheme.HEADER, 13)
+	_add_label("Gold: %.1f$" % planet.inventory.get_amount(&"gold"), UITheme.TEXT, 12)
 	_add_separator()
 
 	var pop_new: float = snap.get("pop_new", planet.population)
 	var pop_old: float = snap.get("pop_old", planet.population)
 	var pop_delta: float = pop_new - pop_old
 	var delta_str := "+%.1f" % pop_delta if pop_delta >= 0 else "%.1f" % pop_delta
-	var delta_color := GOOD_COLOR if pop_delta >= 0 else BAD_COLOR
-	_add_label("POP  %.1f / %.1f" % [planet.population, planet.max_population], TEXT_COLOR, 12)
+	var delta_color := UITheme.GOOD if pop_delta >= 0 else UITheme.BAD
+	_add_label("POP  %.1f / %.1f" % [planet.population, planet.max_population], UITheme.TEXT, 12)
 	_add_label("     (%s last turn)" % delta_str, delta_color, 11)
 
 	var sat: float = snap.get("satisfaction", planet.satisfaction)
-	var sat_color := GOOD_COLOR if sat >= 0.7 else (WARN_COLOR if sat >= 0.4 else BAD_COLOR)
+	var sat_color := UITheme.GOOD if sat >= 0.7 else (UITheme.WARN if sat >= 0.4 else UITheme.BAD)
 	_add_label("SAT  %.0f%%" % (sat * 100.0), sat_color, 12)
 	_add_separator()
 
-	_add_label("NEEDS", DIM_COLOR, 11)
+	_add_label("NEEDS", UITheme.DIM, 11)
 	var fulfillments: Array = snap.get("fulfillments", [])
 	if fulfillments.is_empty():
 		for wish_entry: Dictionary in planet.civ_wishes:
 			var wish_name := _wish_name(wish_entry["wish_id"])
 			var req: float = snapped(wish_entry["amount_per_pop"] * planet.population, 0.1)
-			_add_label("  %-14s %.1f/turn" % [wish_name, req], TEXT_COLOR, 11)
+			_add_label("  %-14s %.1f/turn" % [wish_name, req], UITheme.TEXT, 11)
 	else:
 		for f: Dictionary in fulfillments:
 			var wish_name := _wish_name(f["wish_id"])
 			var consumed: float = f["consumed"]
 			var required: float = f["required"]
 			var pct: float = consumed / required * 100.0 if required > 0 else 100.0
-			var color := GOOD_COLOR if pct >= 90.0 else (WARN_COLOR if pct >= 50.0 else BAD_COLOR)
+			var color := UITheme.GOOD if pct >= 90.0 else (UITheme.WARN if pct >= 50.0 else UITheme.BAD)
 			var tier_str := _consumed_tiers_str(f.get("consumed_items", []))
 			_add_label("  %-11s %.1f/%.1f  %.0f%%" % [wish_name, consumed, required, pct], color, 11)
 			if not tier_str.is_empty():
-				_add_label("    (%s)" % tier_str, DIM_COLOR, 10)
+				_add_label("    (%s)" % tier_str, UITheme.DIM, 10)
 	_add_separator()
 
 	var tax: float = snap.get("tax_income", 0.0)
-	_add_label("TAX  +%.1f$/turn" % tax, TEXT_COLOR, 12)
+	_add_label("TAX  +%.1f$/turn" % tax, UITheme.TEXT, 12)
 
 # ---- Tab 1: Trade Log ----
 
@@ -334,58 +279,58 @@ func _build_trade_tab(planet: Planet) -> void:
 			sells.append(t)
 
 	if not buys.is_empty():
-		_add_label("BOUGHT", HEADER_COLOR, 12)
+		_add_label("BOUGHT", UITheme.HEADER, 12)
 		for t: Dictionary in buys:
 			var item_name := _item_name(t["item_id"])
 			var partner := _planet_name(t["partner_id"])
-			_add_label("  %.1ft %s  %.1f$" % [t["amount"], item_name, t["gold_cost"]], TEXT_COLOR, 11)
-			_add_label("    from %s" % partner, DIM_COLOR, 10)
+			_add_label("  %.1ft %s  %.1f$" % [t["amount"], item_name, t["gold_cost"]], UITheme.TEXT, 11)
+			_add_label("    from %s" % partner, UITheme.DIM, 10)
 
 	if not sells.is_empty():
 		if not buys.is_empty():
 			_add_separator()
-		_add_label("SOLD", HEADER_COLOR, 12)
+		_add_label("SOLD", UITheme.HEADER, 12)
 		for t: Dictionary in sells:
 			var item_name := _item_name(t["item_id"])
 			var partner := _planet_name(t["partner_id"])
-			_add_label("  %.1ft %s  %.1f$" % [t["amount"], item_name, t["gold_cost"]], TEXT_COLOR, 11)
-			_add_label("    to %s" % partner, DIM_COLOR, 10)
+			_add_label("  %.1ft %s  %.1f$" % [t["amount"], item_name, t["gold_cost"]], UITheme.TEXT, 11)
+			_add_label("    to %s" % partner, UITheme.DIM, 10)
 
 	# Route cargo moves
 	var route_moves: Array = DebugLog.get_route_moves_for(planet.id, turn)
 	if not route_moves.is_empty():
 		_add_separator()
-		_add_label("ROUTE TRANSPORT", HEADER_COLOR, 12)
+		_add_label("ROUTE TRANSPORT", UITheme.HEADER, 12)
 		for m: Dictionary in route_moves:
 			var item_name := _item_name(m["item_id"])
 			var from_name := _planet_name(m["from_id"])
 			var to_name := _planet_name(m["to_id"])
 			if m["is_delivery"]:
 				if m["to_id"] == planet.id:
-					_add_label("  %.1ft %s received  %.1f$" % [m["amount"], item_name, m["gold_cost"]], TEXT_COLOR, 11)
-					_add_label("    from %s" % from_name, DIM_COLOR, 10)
+					_add_label("  %.1ft %s received  %.1f$" % [m["amount"], item_name, m["gold_cost"]], UITheme.TEXT, 11)
+					_add_label("    from %s" % from_name, UITheme.DIM, 10)
 				else:
-					_add_label("  %.1ft %s delivered  %.1f$" % [m["amount"], item_name, m["gold_cost"]], TEXT_COLOR, 11)
-					_add_label("    to %s" % to_name, DIM_COLOR, 10)
+					_add_label("  %.1ft %s delivered  %.1f$" % [m["amount"], item_name, m["gold_cost"]], UITheme.TEXT, 11)
+					_add_label("    to %s" % to_name, UITheme.DIM, 10)
 			else:
 				if m["to_id"] == planet.id:
-					_add_label("  %.1ft %s arrived" % [m["amount"], item_name], DIM_COLOR, 11)
-					_add_label("    from %s (in transit)" % from_name, DIM_COLOR, 10)
+					_add_label("  %.1ft %s arrived" % [m["amount"], item_name], UITheme.DIM, 11)
+					_add_label("    from %s (in transit)" % from_name, UITheme.DIM, 10)
 				else:
-					_add_label("  %.1ft %s forwarded" % [m["amount"], item_name], DIM_COLOR, 11)
-					_add_label("    to %s (in transit)" % to_name, DIM_COLOR, 10)
+					_add_label("  %.1ft %s forwarded" % [m["amount"], item_name], UITheme.DIM, 11)
+					_add_label("    to %s (in transit)" % to_name, UITheme.DIM, 10)
 
 	# Theft events
 	var thefts: Array = DebugLog.get_thefts_for(planet.id, turn)
 	if not thefts.is_empty():
 		_add_separator()
-		_add_label("THEFT", Color(1.0, 0.3, 0.3), 12)
+		_add_label("THEFT", UITheme.LOSS, 12)
 		for th: Dictionary in thefts:
 			var item_name := _item_name(th["item_id"])
 			_add_label("  Stole %.1ft %s (route #%d)" % [th["amount"], item_name, th["route_id"]], Color(1.0, 0.4, 0.4), 11)
 
 	if trades.is_empty() and route_moves.is_empty() and thefts.is_empty():
-		_add_label("No trades this turn", DIM_COLOR, 12)
+		_add_label("No trades this turn", UITheme.DIM, 12)
 
 # ---- Tab 2: Converters ----
 
@@ -394,11 +339,11 @@ func _build_converter_tab(planet: Planet) -> void:
 	var converters: Array = DebugLog.get_converters_for(planet.id, turn)
 
 	if converters.is_empty():
-		_add_label("No converters ran", DIM_COLOR, 12)
+		_add_label("No converters ran", UITheme.DIM, 12)
 		return
 
 	for c: Dictionary in converters:
-		var name_color := WARN_COLOR if c["is_consumer"] else HEADER_COLOR
+		var name_color := UITheme.WARN if c["is_consumer"] else UITheme.HEADER
 		_add_label(c["name"], name_color, 12)
 
 		# Inputs consumed
@@ -407,7 +352,7 @@ func _build_converter_tab(planet: Planet) -> void:
 			var parts: Array[String] = []
 			for item_id: StringName in inputs:
 				parts.append("%.1f %s" % [inputs[item_id], _item_name(item_id)])
-			_add_label("  in:  %s" % ", ".join(parts), TEXT_COLOR, 10)
+			_add_label("  in:  %s" % ", ".join(parts), UITheme.TEXT, 10)
 
 		# Outputs produced
 		var outputs: Dictionary = c["outputs"]
@@ -415,7 +360,7 @@ func _build_converter_tab(planet: Planet) -> void:
 			var parts: Array[String] = []
 			for item_id: StringName in outputs:
 				parts.append("%.1f %s" % [outputs[item_id], _item_name(item_id)])
-			_add_label("  out: %s" % ", ".join(parts), GOOD_COLOR, 10)
+			_add_label("  out: %s" % ", ".join(parts), UITheme.GOOD, 10)
 
 		# Consumer bonuses
 		if c["is_consumer"]:
@@ -424,7 +369,7 @@ func _build_converter_tab(planet: Planet) -> void:
 			for key: String in bonuses:
 				parts.append("%s +%.1f" % [key, bonuses[key]])
 			if not parts.is_empty():
-				_add_label("  bonus: %s" % ", ".join(parts), WARN_COLOR, 10)
+				_add_label("  bonus: %s" % ", ".join(parts), UITheme.WARN, 10)
 
 		_add_separator()
 
@@ -435,77 +380,76 @@ func _build_governor_tab(planet: Planet) -> void:
 	var gov: Dictionary = DebugLog.get_governor_for(planet.id, turn)
 
 	if gov.is_empty():
-		_add_label("No governor data", DIM_COLOR, 12)
+		_add_label("No governor data", UITheme.DIM, 12)
 		return
 
 	# Extraction
 	var ext_ids: Array = gov.get("extraction_ids", [])
-	_add_label("EXTRACTION (%d)" % ext_ids.size(), HEADER_COLOR, 12)
+	_add_label("EXTRACTION (%d)" % ext_ids.size(), UITheme.HEADER, 12)
 	if ext_ids.is_empty():
-		_add_label("  (none)", DIM_COLOR, 11)
+		_add_label("  (none)", UITheme.DIM, 11)
 	else:
 		for cid in ext_ids:
 			var cname: String = str(cid)
 			if GameData.converters.has(StringName(cid)):
 				cname = GameData.converters[StringName(cid)].name
-			_add_label("  %s" % cname, TEXT_COLOR, 11)
+			_add_label("  %s" % cname, UITheme.TEXT, 11)
 	_add_separator()
 
 	# Repairs
 	var rep_ids: Array = gov.get("repair_ids", [])
 	if not rep_ids.is_empty():
-		_add_label("REPAIRS (%d)" % rep_ids.size(), WARN_COLOR, 12)
+		_add_label("REPAIRS (%d)" % rep_ids.size(), UITheme.WARN, 12)
 		for cid in rep_ids:
 			var cname: String = str(cid)
 			if GameData.converters.has(StringName(cid)):
 				cname = GameData.converters[StringName(cid)].name
-			_add_label("  %s" % cname, WARN_COLOR, 11)
+			_add_label("  %s" % cname, UITheme.WARN, 11)
 		_add_separator()
 
 	# Production
 	var prod_ids: Array = gov.get("production_ids", [])
-	_add_label("PRODUCTION (%d)" % prod_ids.size(), HEADER_COLOR, 12)
+	_add_label("PRODUCTION (%d)" % prod_ids.size(), UITheme.HEADER, 12)
 	if prod_ids.is_empty():
-		_add_label("  (none)", DIM_COLOR, 11)
+		_add_label("  (none)", UITheme.DIM, 11)
 	else:
 		for cid in prod_ids:
 			var cname: String = str(cid)
 			if GameData.converters.has(StringName(cid)):
 				cname = GameData.converters[StringName(cid)].name
-			_add_label("  %s" % cname, TEXT_COLOR, 11)
+			_add_label("  %s" % cname, UITheme.TEXT, 11)
 	_add_separator()
 
 	# Buy orders
 	var buys: Array = gov.get("buy_orders", [])
-	_add_label("BUY ORDERS (%d)" % buys.size(), HEADER_COLOR, 12)
+	_add_label("BUY ORDERS (%d)" % buys.size(), UITheme.HEADER, 12)
 	for o: Dictionary in buys:
-		_add_label("  %.1ft %s @ %.1f$" % [o["amount"], _item_name(o["item_id"]), o["price"]], WARN_COLOR, 11)
+		_add_label("  %.1ft %s @ %.1f$" % [o["amount"], _item_name(o["item_id"]), o["price"]], UITheme.WARN, 11)
 	if buys.is_empty():
-		_add_label("  (none)", DIM_COLOR, 11)
+		_add_label("  (none)", UITheme.DIM, 11)
 	_add_separator()
 
 	# Sell orders
 	var sells: Array = gov.get("sell_orders", [])
-	_add_label("SELL ORDERS (%d)" % sells.size(), HEADER_COLOR, 12)
+	_add_label("SELL ORDERS (%d)" % sells.size(), UITheme.HEADER, 12)
 	for o: Dictionary in sells:
-		_add_label("  %.1ft %s @ %.1f$" % [o["amount"], _item_name(o["item_id"]), o["price"]], GOOD_COLOR, 11)
+		_add_label("  %.1ft %s @ %.1f$" % [o["amount"], _item_name(o["item_id"]), o["price"]], UITheme.GOOD, 11)
 	if sells.is_empty():
-		_add_label("  (none)", DIM_COLOR, 11)
+		_add_label("  (none)", UITheme.DIM, 11)
 
 # ---- Helpers ----
 
 func _add_label(text: String, color: Color, size: int) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
-	lbl.add_theme_color_override("font_color", color)
-	lbl.add_theme_font_size_override("font_size", size)
+	UITheme.apply_label(lbl, color, size)
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_content.add_child(lbl)
 	return lbl
 
 func _add_separator() -> void:
 	var sep := HSeparator.new()
-	sep.add_theme_stylebox_override("separator", StyleBoxLine.new())
+	UITheme.apply_separator(sep)
 	_content.add_child(sep)
 
 func _item_name(item_id: StringName) -> String:
@@ -545,12 +489,12 @@ func _build_routes_tab(planet: Planet) -> void:
 				if route.active and planet.id in route.path:
 					live.append(route)
 			if live.is_empty():
-				_add_label("No active routes", DIM_COLOR, 12)
+				_add_label("No active routes", UITheme.DIM, 12)
 				return
 			for route in live:
 				_build_live_route_entry(planet, route)
 			return
-		_add_label("No route data this turn", DIM_COLOR, 12)
+		_add_label("No route data this turn", UITheme.DIM, 12)
 		return
 
 	for r: Dictionary in routes:
@@ -562,8 +506,8 @@ func _build_routes_tab(planet: Planet) -> void:
 			role = "SELLER"
 		elif r["buyer_id"] == planet.id:
 			role = "BUYER"
-		_add_label("#%d %s [%s]" % [r["route_id"], item_name, role], HEADER_COLOR, 12)
-		_add_label("  %s → %s" % [seller_name, buyer_name], TEXT_COLOR, 11)
+		_add_label("#%d %s [%s]" % [r["route_id"], item_name, role], UITheme.HEADER, 12)
+		_add_label("  %s → %s" % [seller_name, buyer_name], UITheme.TEXT, 11)
 		# Path with cargo positions
 		var path_parts: Array[String] = []
 		var r_path: Array = r.get("path", [])
@@ -575,20 +519,20 @@ func _build_routes_tab(planet: Planet) -> void:
 				path_parts.append("%s(%.1ft)" % [pname, cargo])
 			else:
 				path_parts.append(pname)
-		_add_label("  path: %s" % " → ".join(path_parts), DIM_COLOR, 10)
-		_add_label("  %.1ft/turn @ %.1f$/t  T%d" % [r["amount_per_turn"], r["agreed_price"], r["turns_active"]], TEXT_COLOR, 10)
+		_add_label("  path: %s" % " → ".join(path_parts), UITheme.DIM, 10)
+		_add_label("  %.1ft/turn @ %.1f$/t  T%d" % [r["amount_per_turn"], r["agreed_price"], r["turns_active"]], UITheme.TEXT, 10)
 		# Taxes
 		var r_taxes: Dictionary = r.get("hop_taxes", {})
 		if not r_taxes.is_empty():
 			var tax_parts: Array[String] = []
 			for tid in r_taxes:
 				tax_parts.append("%s:%.2f$/t" % [_planet_name(tid), r_taxes[tid]])
-			_add_label("  tax: %s" % ", ".join(tax_parts), WARN_COLOR, 10)
+			_add_label("  tax: %s" % ", ".join(tax_parts), UITheme.WARN, 10)
 		# Fuel
 		var fuel_needed: float = r.get("fuel_needed", 0.0)
 		var fuel_used: float = r.get("fuel_used", 0.0)
 		var fuel_short := fuel_needed > 0.0 and fuel_used < fuel_needed - 0.001
-		var fuel_color := Color(1.0, 0.35, 0.3, 0.6) if fuel_short else DIM_COLOR
+		var fuel_color := Color(1.0, 0.35, 0.3, 0.6) if fuel_short else UITheme.DIM
 		_add_label("  fuel: %.1f / %.1f" % [fuel_used, fuel_needed], fuel_color, 10)
 		_add_separator()
 
@@ -601,8 +545,8 @@ func _build_live_route_entry(planet: Planet, route: TradeRoute) -> void:
 		role = "SELLER"
 	elif route.buyer_planet_id == planet.id:
 		role = "BUYER"
-	_add_label("#%d %s [%s]" % [route.id, item_name, role], HEADER_COLOR, 12)
-	_add_label("  %s → %s" % [seller_name, buyer_name], TEXT_COLOR, 11)
+	_add_label("#%d %s [%s]" % [route.id, item_name, role], UITheme.HEADER, 12)
+	_add_label("  %s → %s" % [seller_name, buyer_name], UITheme.TEXT, 11)
 	var path_parts: Array[String] = []
 	for pid in route.path:
 		var pname := _planet_name(pid)
@@ -611,11 +555,11 @@ func _build_live_route_entry(planet: Planet, route: TradeRoute) -> void:
 			path_parts.append("%s(%.1ft)" % [pname, cargo])
 		else:
 			path_parts.append(pname)
-	_add_label("  path: %s" % " → ".join(path_parts), DIM_COLOR, 10)
-	_add_label("  %.1ft/turn @ %.1f$/t  T%d" % [route.amount_per_turn, route.agreed_price, route.turns_active], TEXT_COLOR, 10)
+	_add_label("  path: %s" % " → ".join(path_parts), UITheme.DIM, 10)
+	_add_label("  %.1ft/turn @ %.1f$/t  T%d" % [route.amount_per_turn, route.agreed_price, route.turns_active], UITheme.TEXT, 10)
 	if not route.hop_taxes.is_empty():
 		var tax_parts: Array[String] = []
 		for tid in route.hop_taxes:
 			tax_parts.append("%s:%.2f$/t" % [_planet_name(tid), route.hop_taxes[tid]])
-		_add_label("  tax: %s" % ", ".join(tax_parts), WARN_COLOR, 10)
+		_add_label("  tax: %s" % ", ".join(tax_parts), UITheme.WARN, 10)
 	_add_separator()

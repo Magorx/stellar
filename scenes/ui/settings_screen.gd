@@ -13,7 +13,7 @@ func _ready() -> void:
 	# Background
 	var bg := ColorRect.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.02, 0.03, 0.06, 1.0)
+	bg.color = UITheme.SCREEN_BG
 	add_child(bg)
 
 	# Center container
@@ -30,21 +30,20 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "S E T T I N G S"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", Color(0.1, 1.0, 0.8, 1.0))
-	title.add_theme_font_size_override("font_size", 28)
+	UITheme.apply_label(title, UITheme.TITLE, 28)
 	center.add_child(title)
 
 	# Tab container
 	_tab_container = TabContainer.new()
 	_tab_container.custom_minimum_size = Vector2(400, 240)
 	_tab_container.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_style_tab_container(_tab_container)
+	UITheme.apply_tab_container(_tab_container)
 	center.add_child(_tab_container)
 
 	_rebuild_tabs()
 
 	# Back button
-	var back_btn := _make_button("BACK", Color(0.2, 0.8, 0.6, 0.6))
+	var back_btn := _make_button("BACK", UITheme.BTN_BORDER)
 	back_btn.pressed.connect(func():
 		Settings.save()
 		back_pressed.emit()
@@ -108,8 +107,7 @@ func _add_toggle(parent: VBoxContainer, label_text: String, initial: bool, on_ch
 	var label := Label.new()
 	label.text = label_text
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.add_theme_color_override("font_color", Color(0.6, 0.9, 0.7, 0.85))
-	label.add_theme_font_size_override("font_size", 13)
+	UITheme.apply_label(label, UITheme.SETTINGS_TEXT, 13)
 	row.add_child(label)
 
 	var toggle := CheckButton.new()
@@ -125,8 +123,7 @@ func _add_spinner(parent: VBoxContainer, label_text: String, initial: int, min_v
 	var label := Label.new()
 	label.text = label_text
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.add_theme_color_override("font_color", Color(0.6, 0.9, 0.7, 0.85))
-	label.add_theme_font_size_override("font_size", 13)
+	UITheme.apply_label(label, UITheme.SETTINGS_TEXT, 13)
 	row.add_child(label)
 
 	var spin := SpinBox.new()
@@ -139,63 +136,9 @@ func _add_spinner(parent: VBoxContainer, label_text: String, initial: int, min_v
 	spin.add_theme_font_size_override("font_size", 13)
 	row.add_child(spin)
 
-func _style_tab_container(tc: TabContainer) -> void:
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.04, 0.08, 0.07, 0.9)
-	panel_style.border_color = Color(0.2, 0.8, 0.6, 0.3)
-	panel_style.set_border_width_all(1)
-	panel_style.set_corner_radius_all(4)
-	panel_style.set_content_margin_all(12)
-	tc.add_theme_stylebox_override("panel", panel_style)
-
-	var tab_selected := StyleBoxFlat.new()
-	tab_selected.bg_color = Color(0.04, 0.08, 0.07, 0.9)
-	tab_selected.border_color = Color(0.2, 0.8, 0.6, 0.3)
-	tab_selected.set_border_width_all(1)
-	tab_selected.border_width_bottom = 0
-	tab_selected.set_corner_radius_all(3)
-	tab_selected.corner_radius_bottom_left = 0
-	tab_selected.corner_radius_bottom_right = 0
-	tab_selected.set_content_margin_all(8)
-	tc.add_theme_stylebox_override("tab_selected", tab_selected)
-
-	var tab_focus := StyleBoxEmpty.new()
-	tc.add_theme_stylebox_override("tab_focus", tab_focus)
-
-	var tab_unselected := StyleBoxFlat.new()
-	tab_unselected.bg_color = Color(0.02, 0.04, 0.03, 0.6)
-	tab_unselected.set_corner_radius_all(3)
-	tab_unselected.corner_radius_bottom_left = 0
-	tab_unselected.corner_radius_bottom_right = 0
-	tab_unselected.set_content_margin_all(8)
-	tc.add_theme_stylebox_override("tab_unselected", tab_unselected)
-
-	var tab_hovered := tab_unselected.duplicate()
-	tab_hovered.bg_color = Color(0.05, 0.1, 0.08, 0.8)
-	tc.add_theme_stylebox_override("tab_hovered", tab_hovered)
-
-	tc.add_theme_color_override("font_selected_color", Color(0.1, 1.0, 0.8))
-	tc.add_theme_color_override("font_unselected_color", Color(0.4, 0.7, 0.5, 0.6))
-	tc.add_theme_color_override("font_hovered_color", Color(0.6, 0.9, 0.7, 0.85))
-
 func _make_button(text: String, border_color: Color) -> Button:
 	var btn := Button.new()
 	btn.text = text
 	btn.custom_minimum_size = Vector2(200, 36)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.15, 0.12, 0.8)
-	style.border_color = border_color
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(3)
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-	btn.add_theme_stylebox_override("normal", style)
-	var hover_style := style.duplicate()
-	hover_style.bg_color = Color(0.08, 0.25, 0.18, 0.9)
-	btn.add_theme_stylebox_override("hover", hover_style)
-	btn.add_theme_color_override("font_color", Color(0.6, 1.0, 0.8))
-	btn.add_theme_font_size_override("font_size", 14)
-	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	UITheme.apply_screen_button(btn, border_color)
 	return btn

@@ -2,7 +2,7 @@ class_name UITable
 extends VBoxContainer
 
 const ROW_HEIGHT := 32
-const HEADER_COLOR := Color(0.4, 0.6, 0.55, 0.6)
+const HEADER_COLOR := UITheme.DIM
 const COL_SEPARATION := 4
 const ICON_SIZE := 32
 
@@ -52,8 +52,7 @@ func finalize() -> void:
 		if col[&"header"] != "":
 			var lbl := Label.new()
 			lbl.text = col[&"header"]
-			lbl.add_theme_color_override("font_color", HEADER_COLOR)
-			lbl.add_theme_font_size_override("font_size", 11)
+			UITheme.apply_label(lbl, HEADER_COLOR, 11)
 			lbl.horizontal_alignment = col[&"align"]
 			container.add_child(lbl)
 
@@ -96,8 +95,7 @@ func set_cell_text(row: HBoxContainer, col_id: StringName, text: String, color: 
 	var col: Dictionary = _columns[_col_index[col_id]]
 	var lbl := Label.new()
 	lbl.text = text
-	lbl.add_theme_color_override("font_color", color)
-	lbl.add_theme_font_size_override("font_size", font_size)
+	UITheme.apply_label(lbl, color, font_size)
 	lbl.horizontal_alignment = col[&"align"]
 	container.add_child(lbl)
 	return lbl

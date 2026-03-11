@@ -3,10 +3,6 @@ extends PanelContainer
 
 signal trade_confirmed(item_id: StringName, amount: float, is_buy: bool)
 
-const HEADER_COLOR := Color(0.4, 0.95, 0.75, 1.0)
-const TEXT_COLOR := Color(0.5, 0.85, 0.7, 0.85)
-const DIM_COLOR := Color(0.4, 0.6, 0.55, 0.6)
-
 var _item_icon: TextureRect
 var _title_label: Label
 var _price_label: Label
@@ -24,7 +20,7 @@ var _max_amount: float
 func _ready() -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.03, 0.06, 0.1, 0.95)
-	style.border_color = Color(0.2, 0.8, 0.6, 0.6)
+	style.border_color = UITheme.BTN_BORDER
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(4)
 	style.content_margin_left = 16
@@ -50,13 +46,11 @@ func _ready() -> void:
 	title_row.add_child(_item_icon)
 
 	_title_label = Label.new()
-	_title_label.add_theme_color_override("font_color", HEADER_COLOR)
-	_title_label.add_theme_font_size_override("font_size", 15)
+	UITheme.apply_label(_title_label, UITheme.HEADER, 15)
 	title_row.add_child(_title_label)
 
 	_price_label = Label.new()
-	_price_label.add_theme_color_override("font_color", DIM_COLOR)
-	_price_label.add_theme_font_size_override("font_size", 12)
+	UITheme.apply_label(_price_label, UITheme.DIM, 12)
 	vbox.add_child(_price_label)
 
 	# Amount slider
@@ -66,8 +60,7 @@ func _ready() -> void:
 
 	var amt_lbl := Label.new()
 	amt_lbl.text = "Amount:"
-	amt_lbl.add_theme_color_override("font_color", TEXT_COLOR)
-	amt_lbl.add_theme_font_size_override("font_size", 12)
+	UITheme.apply_label(amt_lbl, UITheme.TEXT, 12)
 	slider_row.add_child(amt_lbl)
 
 	_amount_slider = HSlider.new()
@@ -75,19 +68,17 @@ func _ready() -> void:
 	_amount_slider.step = 0.1
 	_amount_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_amount_slider.value_changed.connect(_on_amount_changed)
-	_amount_slider.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UITheme.suppress_focus(_amount_slider)
 	slider_row.add_child(_amount_slider)
 
 	_amount_label = Label.new()
 	_amount_label.text = "0.0t"
 	_amount_label.custom_minimum_size.x = 40
-	_amount_label.add_theme_color_override("font_color", TEXT_COLOR)
-	_amount_label.add_theme_font_size_override("font_size", 12)
+	UITheme.apply_label(_amount_label, UITheme.TEXT, 12)
 	slider_row.add_child(_amount_label)
 
 	_total_label = Label.new()
-	_total_label.add_theme_color_override("font_color", HEADER_COLOR)
-	_total_label.add_theme_font_size_override("font_size", 14)
+	UITheme.apply_label(_total_label, UITheme.HEADER, 14)
 	vbox.add_child(_total_label)
 
 	# Buttons
@@ -147,21 +138,6 @@ func _on_confirm() -> void:
 func _make_button(parent: Node, text: String, color: Color) -> Button:
 	var btn := Button.new()
 	btn.text = text
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(color, 0.2)
-	s.border_color = Color(color, 0.6)
-	s.set_border_width_all(1)
-	s.set_corner_radius_all(3)
-	s.content_margin_left = 12
-	s.content_margin_right = 12
-	s.content_margin_top = 4
-	s.content_margin_bottom = 4
-	btn.add_theme_stylebox_override("normal", s)
-	var h := s.duplicate()
-	h.bg_color = Color(color, 0.35)
-	btn.add_theme_stylebox_override("hover", h)
-	btn.add_theme_color_override("font_color", Color(color, 1.0).lightened(0.3))
-	btn.add_theme_font_size_override("font_size", 12)
-	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UITheme.apply_color_button(btn, color)
 	parent.add_child(btn)
 	return btn

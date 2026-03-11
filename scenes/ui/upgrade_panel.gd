@@ -4,12 +4,6 @@ extends PanelContainer
 signal upgrade_ship_requested
 signal upgrade_salesman_requested
 
-const HEADER_COLOR := Color(0.4, 0.95, 0.75, 1.0)
-const TEXT_COLOR := Color(0.5, 0.85, 0.7, 0.85)
-const DIM_COLOR := Color(0.4, 0.6, 0.55, 0.6)
-const AFFORDABLE_COLOR := Color(0.3, 1.0, 0.5, 1.0)
-const UNAFFORDABLE_COLOR := Color(1.0, 0.3, 0.3, 0.7)
-
 var _ship_section: VBoxContainer
 var _salesman_section: VBoxContainer
 var _ship_btn: Button
@@ -20,15 +14,7 @@ var _ship_cost_label: Label
 var _salesman_cost_label: Label
 
 func _ready() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.02, 0.04, 0.08, 0.92)
-	style.border_color = Color(0.1, 0.6, 0.5, 0.4)
-	style.border_width_top = 1
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 10
-	style.content_margin_bottom = 10
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UITheme.panel_style(0, 0, 1, 0, 12, 10))
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 8)
@@ -36,12 +22,11 @@ func _ready() -> void:
 
 	var title := Label.new()
 	title.text = "UPGRADES"
-	title.add_theme_color_override("font_color", HEADER_COLOR)
-	title.add_theme_font_size_override("font_size", 15)
+	UITheme.apply_label(title, UITheme.HEADER, 15)
 	vbox.add_child(title)
 
 	var sep := HSeparator.new()
-	sep.add_theme_stylebox_override("separator", StyleBoxLine.new())
+	UITheme.apply_separator(sep)
 	vbox.add_child(sep)
 
 	# Ship upgrade section
@@ -52,7 +37,7 @@ func _ready() -> void:
 	_ship_btn.pressed.connect(func() -> void: upgrade_ship_requested.emit())
 
 	var sep2 := HSeparator.new()
-	sep2.add_theme_stylebox_override("separator", StyleBoxLine.new())
+	UITheme.apply_separator(sep2)
 	vbox.add_child(sep2)
 
 	# Salesman upgrade section
@@ -69,40 +54,24 @@ func _build_upgrade_section(parent: VBoxContainer, section_name: String) -> VBox
 
 	var header := Label.new()
 	header.text = section_name
-	header.add_theme_color_override("font_color", DIM_COLOR)
-	header.add_theme_font_size_override("font_size", 11)
+	UITheme.apply_label(header, UITheme.DIM, 11)
 	section.add_child(header)
 
 	var info := Label.new()
 	info.name = "Info"
-	info.add_theme_color_override("font_color", TEXT_COLOR)
-	info.add_theme_font_size_override("font_size", 12)
+	UITheme.apply_label(info, UITheme.TEXT, 12)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	section.add_child(info)
 
 	var cost := Label.new()
 	cost.name = "Cost"
-	cost.add_theme_color_override("font_color", DIM_COLOR)
-	cost.add_theme_font_size_override("font_size", 11)
+	UITheme.apply_label(cost, UITheme.DIM, 11)
 	cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	section.add_child(cost)
 
 	var btn := Button.new()
 	btn.name = "Btn"
-	btn.add_theme_font_size_override("font_size", 12)
-	var btn_style := StyleBoxFlat.new()
-	btn_style.bg_color = Color(0.05, 0.2, 0.15, 0.9)
-	btn_style.border_color = Color(0.1, 0.6, 0.5, 0.6)
-	btn_style.set_border_width_all(1)
-	btn_style.set_content_margin_all(4)
-	btn.add_theme_stylebox_override("normal", btn_style)
-	var btn_hover := btn_style.duplicate()
-	btn_hover.bg_color = Color(0.08, 0.3, 0.2, 0.9)
-	btn.add_theme_stylebox_override("hover", btn_hover)
-	var btn_disabled := btn_style.duplicate()
-	btn_disabled.bg_color = Color(0.03, 0.06, 0.05, 0.5)
-	btn_disabled.border_color = Color(0.1, 0.3, 0.25, 0.3)
-	btn.add_theme_stylebox_override("disabled", btn_disabled)
+	UITheme.apply_upgrade_button(btn)
 	section.add_child(btn)
 
 	return section
@@ -123,8 +92,8 @@ func _update_ship_section(player: Player) -> void:
 	var can_afford := ActionHandler._can_afford(player, next)
 	_ship_btn.text = "Upgrade to %s" % next["name"]
 	_ship_btn.disabled = not can_afford
-	_ship_btn.add_theme_color_override("font_color", AFFORDABLE_COLOR if can_afford else UNAFFORDABLE_COLOR)
-	_ship_btn.add_theme_color_override("font_disabled_color", UNAFFORDABLE_COLOR)
+	_ship_btn.add_theme_color_override("font_color", UITheme.GOOD if can_afford else UITheme.BAD)
+	_ship_btn.add_theme_color_override("font_disabled_color", UITheme.BAD)
 
 func _update_salesman_section(player: Player) -> void:
 	_salesman_info.text = "%s\nBuy -%.0f%% | Sell +%.0f%%" % [player.salesman.tier_name, player.salesman.buy_discount * 100, player.salesman.sell_bonus * 100]
@@ -138,8 +107,8 @@ func _update_salesman_section(player: Player) -> void:
 	var can_afford := ActionHandler._can_afford(player, next)
 	_salesman_btn.text = "Upgrade to %s" % next["name"]
 	_salesman_btn.disabled = not can_afford
-	_salesman_btn.add_theme_color_override("font_color", AFFORDABLE_COLOR if can_afford else UNAFFORDABLE_COLOR)
-	_salesman_btn.add_theme_color_override("font_disabled_color", UNAFFORDABLE_COLOR)
+	_salesman_btn.add_theme_color_override("font_color", UITheme.GOOD if can_afford else UITheme.BAD)
+	_salesman_btn.add_theme_color_override("font_disabled_color", UITheme.BAD)
 
 func _format_cost(tier_data: Dictionary, player: Player) -> String:
 	var parts: Array[String] = []

@@ -2,8 +2,9 @@ class_name TradeRouteManager
 extends RefCounted
 
 const ROUTE_MAX_HOPS := 5
-const ROUTE_DEFAULT_TAX_PER_HOP := 0.05  # gold per ton
-const ROUTE_CANCEL_AFTER_UNPROFITABLE := 3
+const TOTAL_ROUTE_TAX_RATE := 0.2  # 20% of agreed price split among intermediaries
+const MIN_TAX_PER_HOP := 0.1  # minimum tax per intermediary per ton
+const ROUTE_CANCEL_AFTER_UNPROFITABLE := 5
 const ROUTE_MAX_PER_PLANET := 10
 const ROUTE_BANDWIDTH := 3.0     # tons per route per turn
 const FUEL_PER_HOP := 0.2        # fuel tons consumed per hop per cargo shipment (split 50/50)
@@ -71,7 +72,7 @@ static func match_global_orders(galaxy: Galaxy) -> void:
 
 			# Estimate shipping cost (tax per hop for intermediaries + fuel)
 			var num_intermediaries := path.size() - 2
-			var est_tax: float = num_intermediaries * ROUTE_DEFAULT_TAX_PER_HOP
+			var est_tax: float = sell.price * TOTAL_ROUTE_TAX_RATE if num_intermediaries > 0 else 0.0
 			var hops: int = path.size() - 1
 			var fuel_value: float = GameData.items[&"fuel"].standard_price if GameData.items.has(&"fuel") else 1.0
 			var est_fuel_cost: float = hops * FUEL_PER_HOP * fuel_value
@@ -162,22 +163,27 @@ static func find_path(galaxy: Galaxy, from_id: int, to_id: int, buyer_lightness:
 ## Ask each intermediary planet's governor for relay decision.
 static func negotiate_intermediaries(route: TradeRoute, galaxy: Galaxy) -> bool:
 	route.hop_taxes = {}
+	var intermediary_ids: Array[int] = []
 	for i in range(1, route.path.size() - 1):
-		var mid_id: int = route.path[i]
+		intermediary_ids.append(route.path[i])
+	# Check acceptance first
+	for mid_id in intermediary_ids:
 		var mid_planet := galaxy.get_planet(mid_id)
 		if not mid_planet:
 			return false
 		var result := PlanetGovernor.evaluate_relay_request(mid_planet, route, galaxy)
 		if not result["accept"]:
 			return false
-		var tax: float = result["tax"]
-		if tax > 0.0:
-			route.hop_taxes[mid_id] = tax
-		else:
-			# Free relay — grant favour
-			if not mid_planet.favour.has(route.seller_planet_id):
-				mid_planet.favour[route.seller_planet_id] = 0.0
-			mid_planet.favour[route.seller_planet_id] += 1.0
+	# Calculate tax: 20% of agreed price split evenly, min 0.1 each
+	var num_intermediaries := intermediary_ids.size()
+	if num_intermediaries > 0:
+		var total_tax: float = route.agreed_price * TOTAL_ROUTE_TAX_RATE
+		var tax_each: float = maxf(snapped(total_tax / num_intermediaries, 0.1), MIN_TAX_PER_HOP)
+		for mid_id in intermediary_ids:
+			route.hop_taxes[mid_id] = tax_each
+	else:
+		# No intermediaries — grant favour for direct neighbours if desired
+		pass
 	return true
 
 ## Move cargo 1 hop per turn along each active route.
@@ -187,6 +193,7 @@ static func execute_routes(galaxy: Galaxy) -> void:
 		if not route.active:
 			continue
 		route.turns_active += 1
+		route.moved_cargo_this_turn = false
 		var path: Array = route.path
 		var seller := galaxy.get_planet(route.seller_planet_id)
 		var buyer := galaxy.get_planet(route.buyer_planet_id)
@@ -245,6 +252,7 @@ static func execute_routes(galaxy: Galaxy) -> void:
 			from_planet.inventory.remove(route.item_id, actual)
 			_unreserve(from_planet, route.item_id, actual)
 			route.cargo_in_transit[from_id] = 0.0
+			route.moved_cargo_this_turn = true
 			last_cargo_moves.append({from_id = from_id, to_id = to_id, item_id = route.item_id, amount = actual})
 
 			if to_id == route.buyer_planet_id:
@@ -265,8 +273,6 @@ static func execute_routes(galaxy: Galaxy) -> void:
 						mid.inventory.add(&"gold", t)
 				if cost < 0.1:
 					route.turns_unprofitable += 1
-				else:
-					route.turns_unprofitable = 0
 				# Log delivery for both sender and receiver
 				DebugLog.record_route_move(from_id, route.item_id, actual, from_id, to_id, true, cost)
 				DebugLog.record_route_move(to_id, route.item_id, actual, from_id, to_id, true, cost)
@@ -288,20 +294,52 @@ static func execute_routes(galaxy: Galaxy) -> void:
 		var fuel_needed: float = snapped(route_hops * FUEL_PER_HOP * fuel_mult, 0.1)
 		var seller_fuel: float = snapped(ceilf(fuel_needed / 2.0 * 10.0) / 10.0, 0.1)
 		var buyer_fuel: float = snapped(fuel_needed - seller_fuel, 0.1)
-		var has_seller_fuel: bool = seller_fuel < 0.1 or seller.inventory.get_amount(&"fuel") >= seller_fuel - 0.001
-		var has_buyer_fuel: bool = buyer_fuel < 0.1 or buyer.inventory.get_amount(&"fuel") >= buyer_fuel - 0.001
+		var seller_has: float = seller.inventory.get_amount(&"fuel")
+		var buyer_has: float = buyer.inventory.get_amount(&"fuel")
+		var has_seller_fuel: bool = seller_fuel < 0.1 or seller_has >= seller_fuel - 0.001
+		var has_buyer_fuel: bool = buyer_fuel < 0.1 or buyer_has >= buyer_fuel - 0.001
 		var fuel_used: float = 0.0
-		if not has_seller_fuel or not has_buyer_fuel:
-			# Stalled — record routes with 0 fuel used, then skip loading
+
+		if not has_seller_fuel and not has_buyer_fuel:
+			# Neither side has fuel — stall
 			_record_route_snapshot(route, fuel_needed, 0.0)
 			continue
 
-		# Deduct fuel
-		if seller_fuel >= 0.1:
-			seller.inventory.remove(&"fuel", seller_fuel)
-		if buyer_fuel >= 0.1:
-			buyer.inventory.remove(&"fuel", buyer_fuel)
-		fuel_used = seller_fuel + buyer_fuel
+		# If one side lacks fuel, the other covers it and gets paid in gold
+		var fuel_price: float = GameData.items[&"fuel"].standard_price if GameData.items.has(&"fuel") else 1.0
+		if not has_seller_fuel and buyer_has >= fuel_needed - 0.001:
+			# Buyer covers seller's fuel share; seller pays gold
+			var cost: float = snapped(seller_fuel * fuel_price, 0.1)
+			if seller.inventory.get_amount(&"gold") >= cost - 0.001:
+				buyer.inventory.remove(&"fuel", fuel_needed)
+				seller.inventory.remove(&"gold", cost)
+				buyer.inventory.add(&"gold", cost)
+				fuel_used = fuel_needed
+			else:
+				_record_route_snapshot(route, fuel_needed, 0.0)
+				continue
+		elif not has_buyer_fuel and seller_has >= fuel_needed - 0.001:
+			# Seller covers buyer's fuel share; buyer pays gold
+			var cost: float = snapped(buyer_fuel * fuel_price, 0.1)
+			if buyer.inventory.get_amount(&"gold") >= cost - 0.001:
+				seller.inventory.remove(&"fuel", fuel_needed)
+				buyer.inventory.remove(&"gold", cost)
+				seller.inventory.add(&"gold", cost)
+				fuel_used = fuel_needed
+			else:
+				_record_route_snapshot(route, fuel_needed, 0.0)
+				continue
+		elif has_seller_fuel and has_buyer_fuel:
+			# Normal case — both pay their share
+			if seller_fuel >= 0.1:
+				seller.inventory.remove(&"fuel", seller_fuel)
+			if buyer_fuel >= 0.1:
+				buyer.inventory.remove(&"fuel", buyer_fuel)
+			fuel_used = seller_fuel + buyer_fuel
+		else:
+			# One side lacks fuel and the other can't cover the full amount
+			_record_route_snapshot(route, fuel_needed, 0.0)
+			continue
 
 		var load_amount: float = minf(route.amount_per_turn, seller.inventory.get_amount(route.item_id))
 		# Don't load reserved goods
@@ -346,6 +384,9 @@ static func evaluate_routes(galaxy: Galaxy) -> void:
 		for entry: Dictionary in route.theft_log:
 			if entry["turn"] == galaxy.current_turn:
 				route.turns_unprofitable += 1
+		# No cargo moved at all — treat as unprofitable
+		if not route.moved_cargo_this_turn:
+			route.turns_unprofitable += 1
 		if route.turns_unprofitable >= ROUTE_CANCEL_AFTER_UNPROFITABLE:
 			_cancel_route(route, galaxy)
 			print("Route #%d cancelled (unprofitable %d turns)" % [route.id, route.turns_unprofitable])
@@ -370,6 +411,8 @@ static func evaluate_routes(galaxy: Galaxy) -> void:
 				if order.item_id == route.item_id:
 					buyer_still_buying = true
 					break
+		if not seller_still_selling or not buyer_still_buying:
+			route.turns_unprofitable += 1
 		if not seller_still_selling and not buyer_still_buying and route.turns_active >= 3:
 			_cancel_route(route, galaxy)
 			print("Route #%d cancelled (no longer wanted)" % route.id)
