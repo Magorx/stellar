@@ -34,7 +34,6 @@ var _ship_visible := false
 
 # Parallax
 const BG_PARALLAX := 0.2
-const LABEL_PARALLAX := 0.05
 
 # Background color drift
 var _bg_rng := RandomNumberGenerator.new()
@@ -82,6 +81,10 @@ func _setup_background() -> void:
 	_target_colors = _generate_random_palette()
 	_drift_turn = 0
 	_drift_duration = _bg_rng.randi_range(30, 100)
+
+	# Make background 3x viewport size so parallax never reveals edges
+	_background_layer.custom_minimum_size = size * 3.0
+	_background_layer.size = size * 3.0
 
 	_background_layer.set_colors(_live_gradient, BG_COLOR)
 	_background_layer.set_background_color(BG_COLOR)
@@ -420,13 +423,9 @@ func _apply_transform() -> void:
 	_routes_layer.scale = Vector2(_zoom, _zoom)
 	_cargo_layer.position = _pan_offset
 	_cargo_layer.scale = Vector2(_zoom, _zoom)
-	# Parallax background — moves at reduced rate
+	# Parallax background — centered with extra margin, parallax offset
 	if _background_layer and _background_layer.visible:
-		_background_layer.position = _pan_offset * BG_PARALLAX
-	# Update label parallax on planet nodes
-	var label_offset := _pan_offset * LABEL_PARALLAX / _zoom
-	for node: PlanetNode in _planet_nodes.values():
-		node.label_parallax_offset = label_offset
+		_background_layer.position = -size + _pan_offset * BG_PARALLAX
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BG_COLOR)

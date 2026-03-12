@@ -9,6 +9,7 @@ uniform bool should_tile = false;
 uniform bool reduce_background = false;
 uniform sampler2D colorscheme;
 uniform vec2 uv_correct = vec2(1.0);
+uniform float time_offset = 0.0;
 
 float rand(vec2 coord, float tilesize) {
 	if (should_tile) {
@@ -88,11 +89,14 @@ void fragment() {
 	vec2 uv = floor((UV) * pixels) / pixels * uv_correct;
 	bool dith = dither(uv, UV);
 
-	// noise for the dust
-	// the + vec2(x,y) is to create an offset in noise values
-	float n_alpha = fbm(uv * ceil(size * 0.5) +vec2(2,2), ceil(size * 0.5));
-	float n_dust = cloud_alpha(uv * size, size);
-	float n_dust2 = fbm(uv * ceil(size * 0.2)  -vec2(2,2),ceil(size * 0.2));
+	// noise for the dust — domain warping morphs shapes + slow drift
+	float warp_str = 0.03;
+	vec2 drift = vec2(time_offset * 0.01, time_offset * 0.007);
+	vec2 warp1 = vec2(sin(time_offset + uv.y * 4.0), cos(time_offset * 1.3 + uv.x * 4.0)) * warp_str + drift;
+	vec2 warp2 = vec2(cos(time_offset * 0.7 + uv.y * 6.0), sin(time_offset * 1.1 + uv.x * 6.0)) * warp_str + drift * 0.7;
+	float n_alpha = fbm((uv + warp1) * ceil(size * 0.5) +vec2(2,2), ceil(size * 0.5));
+	float n_dust = cloud_alpha((uv + warp2) * size, size);
+	float n_dust2 = fbm((uv + warp1 * 0.5) * ceil(size * 0.2) -vec2(2,2), ceil(size * 0.2));
 	float n_dust_lerp = n_dust2 * n_dust;
 
 	// apply dithering

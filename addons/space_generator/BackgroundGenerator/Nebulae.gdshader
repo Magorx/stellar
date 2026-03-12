@@ -10,6 +10,7 @@ uniform vec4 background_color : source_color;
 uniform bool should_tile = false;
 uniform bool reduce_background = false;
 uniform vec2 uv_correct = vec2(1.0);
+uniform float time_offset = 0.0;
 
 float rand(vec2 coord, float tilesize) {
 	if (should_tile) {
@@ -93,11 +94,15 @@ void fragment() {
 	uv *= uv_correct;
 	bool dith = dither(uv, UV);
 
-	// noise for the inside of the nebulae
-	float n = cloud_alpha(uv * size, size);
-	float n2 = fbm(uv * size + vec2(1, 1), size);
+	// noise for the inside of the nebulae — domain warping morphs shapes + slow drift
+	float warp_str = 0.025;
+	vec2 drift = vec2(time_offset * 0.008, time_offset * 0.005);
+	vec2 warp1 = vec2(sin(time_offset * 0.8 + uv.y * 5.0), cos(time_offset * 1.1 + uv.x * 5.0)) * warp_str + drift;
+	vec2 warp2 = vec2(cos(time_offset * 1.2 + uv.y * 3.0), sin(time_offset * 0.9 + uv.x * 3.0)) * warp_str + drift * 0.6;
+	float n = cloud_alpha((uv + warp1) * size, size);
+	float n2 = fbm((uv + warp2) * size + vec2(1, 1), size);
 	float n_lerp = n2 * n;
-	float n_dust = cloud_alpha(uv * size, size);
+	float n_dust = cloud_alpha((uv + warp1 * 0.7) * size, size);
 	float n_dust_lerp = n_dust * n_lerp;
 
 	// apply dithering

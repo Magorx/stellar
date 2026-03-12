@@ -97,6 +97,17 @@ func _place_big_star(rng: RandomNumberGenerator) -> void:
 	starcontainer.add_child(star)
 	star_objects.append(star)
 
+var animate_noise := true
+const NOISE_DRIFT_SPEED := 0.548
+
+func _process(delta: float) -> void:
+	if not animate_noise:
+		return
+	var raw = starstuff.material.get_shader_parameter("time_offset")
+	var t: float = (raw if raw != null else 0.0) + delta * NOISE_DRIFT_SPEED
+	starstuff.material.set_shader_parameter("time_offset", t)
+	nebulae.material.set_shader_parameter("time_offset", t)
+
 func set_colors(new_scheme: GradientTexture1D, new_background: Color) -> void:
 	colorscheme = new_scheme
 	starstuff.material.set_shader_parameter("colorscheme", colorscheme)

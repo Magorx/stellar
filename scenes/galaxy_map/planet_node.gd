@@ -29,9 +29,6 @@ var _population: float = 0.0
 var _satisfaction: float = 1.0
 var _reputation: float = 0.0
 
-# Parallax offset applied to labels by galaxy map
-var label_parallax_offset := Vector2.ZERO
-
 @onready var _planet_sprite: Sprite2D = %PlanetSprite
 
 func _ready() -> void:
@@ -150,9 +147,8 @@ func _draw() -> void:
 	var rep_alpha: float = clampf(absf(_reputation) / 100.0 * 0.5 + 0.15, 0.15, 0.65)
 	draw_arc(center, RADIUS + 2, 0, TAU, 36, Color(rep_color, rep_alpha), 2.0)
 
-	# Population & satisfaction & reputation labels above (with parallax offset)
+	# Population & satisfaction & reputation labels above
 	var font := ThemeDB.fallback_font
-	var p_off := label_parallax_offset
 	if Settings.show_population_labels:
 		var stat_font_size := 9
 		var pop_text := "%.0f" % _population
@@ -161,8 +157,8 @@ func _draw() -> void:
 		var sep := " | "
 		var full_text := pop_text + sep + sat_text + sep + rep_text
 		var full_size := font.get_string_size(full_text, HORIZONTAL_ALIGNMENT_CENTER, -1, stat_font_size)
-		var x_cursor: float = center.x - full_size.x / 2.0 + p_off.x
-		var y_pos: float = -4.0 + p_off.y
+		var x_cursor: float = center.x - full_size.x / 2.0
+		var y_pos: float = -4.0
 		# Population: green
 		var pop_color := Color(0.2, 0.85, 0.3, 0.85)
 		draw_string(font, Vector2(x_cursor, y_pos), pop_text, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, pop_color)
@@ -197,10 +193,10 @@ func _draw() -> void:
 		rep_label_color.a = 0.85
 		draw_string(font, Vector2(x_cursor, y_pos), rep_text, HORIZONTAL_ALIGNMENT_LEFT, -1, stat_font_size, rep_label_color)
 
-	# Label below (with parallax offset)
+	# Label below
 	var font_size := 11
 	var text_size := font.get_string_size(planet_name, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
-	var text_pos := Vector2(center.x - text_size.x / 2.0 + p_off.x, size.y + 12 + p_off.y)
+	var text_pos := Vector2(center.x - text_size.x / 2.0, size.y + 12)
 	draw_string(font, text_pos, planet_name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, LABEL_COLOR)
 
 func _gui_input(event: InputEvent) -> void:
