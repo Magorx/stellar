@@ -19,7 +19,7 @@ signal end_turn_pressed
 signal auto_play_changed(playing: bool, interval: float)
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UITheme.panel_style(0, 0, 0, 1, 12, 6))
+	add_theme_stylebox_override("panel", UITheme.panel_style(0, 0, 0, 1, 12, 6, "panel_hud"))
 
 	var hbox := HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 24)

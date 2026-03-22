@@ -58,7 +58,7 @@ var _planet: Planet
 var _galaxy: Galaxy
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UITheme.panel_style(1, 0, 1, 0, 8, 6))
+	add_theme_stylebox_override("panel", UITheme.panel_style(1, 0, 1, 0, 8, 6, "panel_notification"))
 
 	custom_minimum_size = Vector2(270, 0)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL

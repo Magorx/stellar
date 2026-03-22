@@ -9,7 +9,8 @@ var _ship_label: Label
 var _salesman_label: Label
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UITheme.panel_style(0, 1))
+	add_theme_stylebox_override("panel", UITheme.panel_style(0, 1, 0, 0, 10, 10, "panel_player"))
+	UITheme.animate_panel_appear(self)
 
 	custom_minimum_size.x = 220
 

@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/game_manager.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/galaxy_map/galaxy_map.tscn" id="2"]
@@ -11,6 +11,10 @@
 [ext_resource type="Script" path="res://scenes/ui/start_screen.gd" id="9"]
 [ext_resource type="PackedScene" path="res://scenes/ui/debug_panel.tscn" id="10"]
 [ext_resource type="Script" path="res://scenes/ui/settings_screen.gd" id="11"]
+[ext_resource type="Shader" path="res://shaders/ui/crt_overlay.gdshader" id="12"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_crt"]
+shader = ExtResource("12")
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -114,3 +118,14 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("11")
+
+[node name="CRTOverlay" type="ColorRect" parent="VBox/ContentRow/GalaxyMap"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+material = SubResource("ShaderMaterial_crt")
+color = Color(1, 1, 1, 1)

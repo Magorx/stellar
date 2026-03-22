@@ -13,7 +13,7 @@ var _turn_nav: HBoxContainer
 var _turn_label: Label
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UITheme.panel_style(0, 0, 1, 0, 12, 10))
+	add_theme_stylebox_override("panel", UITheme.panel_style(0, 0, 1, 0, 12, 10, "panel_debug"))
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 6)

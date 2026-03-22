@@ -13,7 +13,8 @@ var _player: Player
 var _galaxy: Galaxy
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", UITheme.panel_style(1))
+	add_theme_stylebox_override("panel", UITheme.panel_style(1, 0, 0, 0, 10, 10, "panel_planet"))
+	UITheme.animate_panel_appear(self)
 
 	custom_minimum_size.x = 280
 

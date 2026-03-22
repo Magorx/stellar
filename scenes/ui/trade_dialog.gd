@@ -18,16 +18,7 @@ var _unit_price: float
 var _max_amount: float
 
 func _ready() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.06, 0.1, 0.95)
-	style.border_color = UITheme.BTN_BORDER
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UITheme.panel_dialog_style(16, 12))
 
 	custom_minimum_size = Vector2(260, 180)
 
